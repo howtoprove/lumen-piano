@@ -1,0 +1,3642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0907">
+<title>LUMEN 流光钢琴 · 指尖落下，皆是琴音</title>
+<meta name="description" content="一台可以用键盘弹奏的仿真钢琴：Tab 到 \\ 对应十四个白键，数字与符号键对应黑键，← → 切换音域，空格延音。">
+<link rel="stylesheet" href="assets/fonts.css">
+<style>
+/* ============================================================
+   LUMEN PIANO — base
+   ============================================================ */
+:root {
+  --bg: #0c0907;
+  --amber: #ffb45c;
+  --gold: #e8c08a;
+  --text: #f4eadc;
+  --muted: #b9a794;
+  --faint: #8f7d6b;
+  --line: rgba(255, 220, 175, 0.14);
+  --page-w: 1400px;
+  --pad: 32px;
+  --key-h: clamp(272px, 37vh, 404px);
+  --font-display: "Cormorant Garamond", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button { font: inherit; color: inherit; }
+::selection { background: rgba(255, 178, 92, 0.32); color: #fff8ee; }
+
+:focus-visible {
+  outline: 2px solid rgba(255, 190, 115, 0.85);
+  outline-offset: 3px;
+}
+
+/* ============================================================
+   Backdrop
+   ============================================================ */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  background:
+    radial-gradient(1100px 700px at 10% -10%, rgba(255, 148, 68, 0.20), transparent 62%),
+    radial-gradient(950px 640px at 94% 2%, rgba(139, 90, 255, 0.15), transparent 62%),
+    radial-gradient(1100px 680px at 55% 112%, rgba(255, 126, 96, 0.14), transparent 64%),
+    linear-gradient(180deg, #0e0b09 0%, #130e0b 42%, #090706 100%);
+}
+
+.backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+  opacity: 0.055;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.backdrop::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 66vh;
+  background: repeating-linear-gradient(90deg, rgba(255, 224, 184, 0.06) 0 1px, transparent 1px 46px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.85) 55%, rgba(0, 0, 0, 0.25) 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.85) 55%, rgba(0, 0, 0, 0.25) 100%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(95px);
+  pointer-events: none;
+  animation: orbDrift 20s ease-in-out infinite alternate;
+}
+.orb-1 { width: 430px; height: 430px; left: -140px; top: 16%; background: rgba(255, 146, 62, 0.22); }
+.orb-2 { width: 470px; height: 470px; right: -160px; top: 6%; background: rgba(136, 92, 255, 0.18); animation-delay: -7s; }
+.orb-3 { width: 560px; height: 320px; left: 36%; bottom: -170px; background: rgba(255, 115, 148, 0.13); animation-delay: -12s; }
+
+@keyframes orbDrift {
+  from { transform: translate3d(-18px, -12px, 0) scale(1); }
+  to   { transform: translate3d(22px, 18px, 0) scale(1.08); }
+}
+
+/* ============================================================
+   Page shell
+   ============================================================ */
+.page {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar,
+.hero,
+.stage,
+.hints {
+  width: 100%;
+  max-width: var(--page-w);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px var(--pad) 10px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  user-select: none;
+}
+.brand-mark {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(150deg, #fff8ec 0%, #f2dfc2 58%, #d6b384 100%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 -2px 3px rgba(90, 55, 20, 0.28) inset;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 8px 7px;
+  flex: none;
+}
+.brand-mark i {
+  display: block;
+  flex: 1;
+  border-radius: 1px 1px 2px 2px;
+  background: linear-gradient(180deg, #2c1c13 0%, #4f3422 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.brand-mark i:nth-child(2),
+.brand-mark i:nth-child(4) {
+  position: absolute;
+  top: 8px;
+  width: 6px;
+  height: 13px;
+  flex: none;
+  background: linear-gradient(180deg, #1b100b 0%, #3b2518 100%);
+  border-radius: 1px 1px 2px 2px;
+  box-shadow: 0 2px 3px rgba(30, 15, 5, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.brand-mark i:nth-child(2) { left: 13px; }
+.brand-mark i:nth-child(4) { right: 13px; }
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 5px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 172, 86, 0.85), transparent);
+  filter: blur(0.4px);
+}
+
+.brand-text { display: flex; flex-direction: column; gap: 2px; line-height: 1; }
+.brand-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 23px;
+  letter-spacing: 0.2em;
+  color: #f7e8d1;
+}
+.brand-sub {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.32em;
+  color: #b69a7a;
+  padding-left: 1px;
+}
+
+.top-actions { display: flex; align-items: center; gap: 12px; }
+
+/* Timbre picker: a quiet segmented control of acoustic voices in the top bar. */
+.timbre-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-left: auto;
+  margin-right: 4px;
+}
+.tp-label {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  color: #a58b70;
+  white-space: nowrap;
+  padding-left: 2px;
+  user-select: none;
+}
+.timbres {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(22, 16, 12, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 22px rgba(0, 0, 0, 0.18);
+  min-width: 0;
+}
+.timbre {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  height: 28px;
+  padding: 0 12px 0 13px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #c9b196;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.timbre .t-en {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+.timbre:hover { color: #ffe3bf; background: rgba(255, 190, 120, 0.09); }
+.timbre:active { transform: scale(0.97); }
+.timbre.is-active {
+  color: #2a180b;
+  border-color: rgba(255, 236, 205, 0.65);
+  background: linear-gradient(180deg, #ffe1b1, #ffb35a);
+  box-shadow: 0 4px 14px rgba(255, 150, 65, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.timbre.is-active .t-en { opacity: 0.62; }
+.timbre:focus-visible { outline: 2px solid rgba(255, 190, 115, 0.85); outline-offset: 2px; }
+
+.demo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 16px 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 202, 138, 0.3);
+  background: linear-gradient(180deg, rgba(255, 190, 112, 0.16), rgba(255, 158, 80, 0.05));
+  color: #ffe0b6;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.2);
+}
+.demo-btn:hover {
+  border-color: rgba(255, 206, 144, 0.58);
+  background: linear-gradient(180deg, rgba(255, 194, 118, 0.25), rgba(255, 158, 80, 0.08));
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 22px rgba(255, 140, 60, 0.16);
+}
+.demo-btn:active { transform: translateY(0) scale(0.985); }
+.demo-btn .demo-ico {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent currentColor;
+  flex: none;
+  transition: all 0.18s ease;
+}
+.demo-btn.is-playing {
+  color: #2a180b;
+  border-color: rgba(255, 236, 205, 0.65);
+  background: linear-gradient(180deg, #ffe1b1, #ffb35a);
+  box-shadow: 0 8px 22px rgba(255, 150, 65, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.demo-btn.is-playing .demo-ico {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  background: currentColor;
+  border-radius: 1.5px;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(22, 16, 12, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.volume svg { width: 16px; height: 16px; flex: none; color: #c6af94; }
+.vol {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 92px;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #ffb45c 0%, #ffb45c var(--fill, 82%), rgba(255, 255, 255, 0.15) var(--fill, 82%), rgba(255, 255, 255, 0.15) 100%);
+  outline: none;
+  cursor: pointer;
+  margin: 0;
+}
+.vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff3dd, #f3d4a8);
+  border: 2px solid #bd7c3d;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.vol::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffe9c8;
+  border: 2px solid #bd7c3d;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.vol::-moz-range-track { height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); }
+
+/* ============================================================
+   Hero
+   ============================================================ */
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 10px var(--pad) 0;
+  margin-top: 8px;
+}
+
+.hero-copy { min-width: 0; flex: 1 1 auto; }
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 14px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: #d9b282;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.eyebrow::before {
+  content: "";
+  width: 28px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 180, 92, 0.9), rgba(255, 180, 92, 0.1));
+  flex: none;
+}
+.eyebrow .dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 8px rgba(255, 180, 92, 0.9);
+  flex: none;
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-weight: 900;
+  font-size: clamp(38px, 4.25vw, 62px);
+  line-height: 1.14;
+  letter-spacing: 0.012em;
+  color: #f8efe2;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+}
+h1 .grad {
+  position: relative;
+  display: inline-block;
+  padding-right: 0.06em;
+  background: linear-gradient(104deg, #fff0d2 0%, #ffc77c 42%, #ff9c5c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+h1 .grad::after {
+  content: "";
+  position: absolute;
+  left: 3%;
+  right: 12%;
+  bottom: 0.01em;
+  height: 0.075em;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 180, 92, 0), rgba(255, 183, 100, 0.62) 30%, rgba(255, 156, 90, 0.5) 75%, rgba(255, 156, 90, 0));
+  filter: blur(0.6px);
+}
+h1 .grad::before {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 16%;
+  bottom: -0.12em;
+  height: 0.42em;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 164, 78, 0.26), transparent);
+  filter: blur(10px);
+  z-index: -1;
+}
+
+.lead {
+  margin: 15px 0 0;
+  max-width: 600px;
+  font-size: 14px;
+  line-height: 1.85;
+  letter-spacing: 0.025em;
+  color: var(--muted);
+  font-weight: 400;
+}
+.lead strong { color: #f0dfc8; font-weight: 500; }
+
+.sound-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 13px 0 0;
+  padding: 6px 14px 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 198, 130, 0.22);
+  background: rgba(255, 176, 96, 0.07);
+  color: #ebcba3;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+.sound-hint .pulse {
+  position: relative;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 10px rgba(255, 180, 92, 0.9);
+  flex: none;
+}
+.sound-hint .pulse::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 180, 92, 0.6);
+  animation: pulseRing 1.8s ease-out infinite;
+}
+.sound-hint.is-hidden { opacity: 0; transform: translateY(5px); pointer-events: none; }
+@keyframes pulseRing {
+  0% { transform: scale(0.55); opacity: 0.9; }
+  75%, 100% { transform: scale(1.8); opacity: 0; }
+}
+
+/* ---------- Console ---------- */
+.console {
+  position: relative;
+  flex: 0 0 452px;
+  width: 452px;
+  padding: 18px 20px 16px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 215, 165, 0.15);
+  background: linear-gradient(155deg, rgba(48, 33, 24, 0.82) 0%, rgba(23, 16, 12, 0.78) 100%);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.075);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  backdrop-filter: blur(18px) saturate(120%);
+  overflow: hidden;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.console::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(330px 120px at 10% 0%, rgba(255, 170, 86, 0.17), transparent 72%);
+  pointer-events: none;
+}
+.console::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 224, 182, 0.55), transparent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.console.is-sustaining {
+  border-color: rgba(255, 190, 112, 0.38);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.45), 0 0 42px rgba(255, 150, 70, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.console-top {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 18px;
+  align-items: start;
+}
+.range-block {
+  padding-right: 16px;
+  border-right: 1px solid rgba(255, 220, 180, 0.1);
+  min-width: 0;
+}
+.pedal-block { min-width: 0; }
+
+.mini-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  line-height: 1.2;
+  color: #a8947f;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.mini-label .slash { color: rgba(255, 190, 120, 0.45); }
+
+.range-value {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 37px;
+  line-height: 0.95;
+  letter-spacing: 0.005em;
+  color: #fff2de;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.range-value i {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 25px;
+  color: #d79553;
+  transform: translateY(-3px);
+  display: inline-block;
+}
+.range-sub {
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #a8947f;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.pedal-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: 0.05em;
+  color: #f6e5ce;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 0.2s ease;
+}
+.led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6b5847;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+  flex: none;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.console.is-sustaining .pedal-state { color: #ffd9a2; }
+.console.is-sustaining .pedal-state .led {
+  background: #ffb454;
+  box-shadow: 0 0 0 3px rgba(255, 180, 84, 0.16), 0 0 14px rgba(255, 180, 84, 0.95);
+}
+.pedal-state kbd {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #e8c69b;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 206, 150, 0.24);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  line-height: 1;
+}
+.console.is-sustaining .pedal-state kbd {
+  color: #2b190c;
+  border-color: rgba(255, 236, 205, 0.55);
+  background: linear-gradient(180deg, #ffe4b7, #ffbb64);
+  box-shadow: 0 2px 0 rgba(110, 60, 15, 0.6), 0 0 12px rgba(255, 180, 90, 0.35);
+}
+
+.octave-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 220, 180, 0.1);
+}
+.oct-btn {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 214, 165, 0.2);
+  background: rgba(255, 255, 255, 0.035);
+  color: #f0dcc3;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
+}
+.oct-btn:hover:not(:disabled) {
+  background: rgba(255, 180, 92, 0.16);
+  border-color: rgba(255, 194, 122, 0.58);
+  color: #ffe5be;
+  transform: translateY(-1px);
+}
+.oct-btn:active:not(:disabled) { transform: translateY(0) scale(0.92); }
+.oct-btn:disabled { opacity: 0.25; cursor: default; }
+
+/* Sliding range rail: 6 octaves of white-key ticks, a 14-key gold window slides over them. */
+.sel-rail {
+  position: relative;
+  flex: 1;
+  height: 43px;
+  min-width: 0;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 8px;
+}
+.sel-rail:focus-visible { outline: 2px solid rgba(255, 190, 115, 0.85); outline-offset: 4px; }
+.sel-track {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 0;
+  height: 28px;
+}
+.sel-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 215, 165, 0.14), rgba(255, 215, 165, 0.28) 10%, rgba(255, 215, 165, 0.28) 90%, rgba(255, 215, 165, 0.14));
+}
+.rail-window {
+  position: absolute;
+  top: 2px;
+  height: 25px;
+  left: calc(var(--s, 14) / 41 * 100% - 6px);
+  width: calc(13 / 41 * 100% + 12px);
+  z-index: 1;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 190, 116, 0.66);
+  background: linear-gradient(180deg, rgba(255, 192, 112, 0.26) 0%, rgba(255, 158, 80, 0.1) 100%);
+  box-shadow: 0 0 18px rgba(255, 155, 72, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.17);
+  pointer-events: none;
+  transition: left 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: left;
+}
+.rail-window::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #fff0d2 0%, #ffbd68 100%);
+  box-shadow: 0 0 0 3px rgba(255, 178, 90, 0.2), 0 0 12px rgba(255, 178, 90, 0.85);
+  transform: translate(-50%, -50%);
+}
+.sel-rail.is-dragging .rail-window { transition: none; }
+.rail-tick {
+  position: absolute;
+  top: 11px;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+  z-index: 2;
+  border-radius: 2px;
+  background: rgba(255, 224, 188, 0.22);
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+.rail-tick.is-c {
+  top: 8px;
+  height: 13px;
+  background: rgba(255, 218, 172, 0.5);
+}
+.rail-tick.in-window { background: rgba(255, 227, 188, 0.92); }
+.rail-tick.is-c.in-window { background: #ffd390; box-shadow: 0 0 8px rgba(255, 172, 82, 0.7); }
+.rail-labels {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 29px;
+  height: 12px;
+  pointer-events: none;
+}
+.rail-label {
+  position: absolute;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1;
+  color: #8f7b66;
+  transition: color 0.18s ease;
+}
+.rail-label.in-window { color: #d6b184; }
+.rail-label.is-start { color: #ffe0b5; font-weight: 700; }
+
+/* Metronome row inside the console */
+.metro-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 8px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(255, 220, 180, 0.1);
+}
+.metro-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 202, 138, 0.24);
+  background: rgba(255, 190, 112, 0.06);
+  color: #d8bf9f;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+.metro-toggle:hover { color: #ffe3bf; border-color: rgba(255, 206, 144, 0.5); background: rgba(255, 190, 112, 0.12); }
+.metro-toggle:active { transform: scale(0.97); }
+.metro-toggle.is-on {
+  color: #2a180b;
+  border-color: rgba(255, 236, 205, 0.65);
+  background: linear-gradient(180deg, #ffe1b1, #ffb35a);
+  box-shadow: 0 4px 14px rgba(255, 150, 65, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.metro-ico { display: inline-flex; width: 14px; height: 14px; flex: none; }
+.metro-ico svg { width: 100%; height: 100%; }
+.metro-beats { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px; }
+.metro-beats i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 218, 172, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 180, 0.12);
+  transition: background 0.08s ease, box-shadow 0.08s ease, transform 0.08s ease;
+}
+.metro-beats i.on { background: #ffb45c; box-shadow: 0 0 9px rgba(255, 160, 70, 0.85); transform: scale(1.25); }
+.metro-beats i.on.accent { background: #ffe3b8; box-shadow: 0 0 11px rgba(255, 196, 120, 0.95); }
+.metro-tempo { display: inline-flex; align-items: center; gap: 2px; }
+.metro-step {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 220, 180, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: #d9c1a3;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.metro-step:hover:not(:disabled) { color: #ffe3bf; border-color: rgba(255, 194, 122, 0.55); background: rgba(255, 190, 112, 0.12); }
+.metro-step:active:not(:disabled) { transform: scale(0.9); }
+.metro-step:disabled { opacity: 0.28; cursor: default; }
+.metro-bpm {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0 4px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #f6e5cf;
+  white-space: nowrap;
+  border-radius: 6px;
+  -webkit-tap-highlight-color: transparent;
+}
+.metro-bpm b {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  color: #ffe7c6;
+  min-width: 26px;
+  text-align: right;
+}
+.metro-bpm span {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: #a68d72;
+}
+.metro-bpm:hover b { color: #fff3e0; }
+.metro-bpm.is-tap b { animation: metroTap 0.22s ease; }
+@keyframes metroTap {
+  0% { transform: scale(1.22); color: #ffd08a; }
+  100% { transform: scale(1); }
+}
+.metro-range { width: auto; flex: 1 1 54px; min-width: 46px; }
+.metro-vol { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.metro-vol svg { width: 14px; height: 14px; flex: none; color: #b39a7e; }
+.metro-vol-range { width: 58px; }
+.metro-range::-webkit-slider-thumb,
+.metro-vol-range::-webkit-slider-thumb { width: 11px; height: 11px; }
+.metro-range::-moz-range-thumb,
+.metro-vol-range::-moz-range-thumb { width: 9px; height: 9px; }
+
+/* ============================================================
+   Stage & piano
+   ============================================================ */
+.stage {
+  position: relative;
+  margin-top: clamp(8px, 1.9vh, 20px);
+  padding: 0 var(--pad);
+  --level: 0;
+}
+
+.piano-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 1336px;
+  margin: 0 auto;
+}
+
+.piano-aura {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: -34px;
+  height: 77%;
+  z-index: 0;
+  border-radius: 50%;
+  background: linear-gradient(90deg, rgba(255, 148, 68, 0.48) 0%, rgba(255, 110, 142, 0.32) 36%, rgba(142, 110, 255, 0.34) 66%, rgba(70, 206, 190, 0.34) 100%);
+  filter: blur(64px);
+  opacity: calc(0.38 + var(--level) * 0.42);
+  transform: scale(calc(1 + var(--level) * 0.045));
+  transition: opacity 0.25s linear;
+  pointer-events: none;
+}
+
+.piano {
+  position: relative;
+  z-index: 2;
+  padding: 0 20px 18px;
+  border-radius: 24px 24px 18px 18px;
+  border: 1px solid rgba(255, 214, 160, 0.14);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 11px),
+    linear-gradient(180deg, #4f3220 0%, #3a2417 13%, #2a1a11 48%, #1d110b 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 226, 184, 0.42),
+    0 13px 0 #150c08,
+    0 19px 0 #0c0705,
+    0 36px 74px rgba(0, 0, 0, 0.66),
+    0 10px 26px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 236, 205, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.62);
+}
+.piano::before {
+  content: "";
+  position: absolute;
+  inset: 7px 7px 8px;
+  z-index: 0;
+  border-radius: 18px 18px 12px 12px;
+  border: 1px solid rgba(255, 214, 160, 0.11);
+  pointer-events: none;
+}
+.piano::after {
+  content: "";
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 238, 210, 0.55), transparent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.fallboard {
+  position: relative;
+  z-index: 3;
+  height: 56px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 3px 10px 1px;
+}
+.fb-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  color: rgba(236, 198, 150, 0.58);
+  text-transform: uppercase;
+  white-space: nowrap;
+  min-width: 0;
+}
+.fb-side.right { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.fb-sep { width: 3px; height: 3px; border-radius: 50%; background: rgba(236, 198, 150, 0.34); flex: none; }
+.light-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffb45c;
+  box-shadow: 0 0 9px rgba(255, 180, 92, 0.9);
+  flex: none;
+}
+.fb-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
+  text-align: center;
+}
+.fb-brand .name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 25px;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  color: transparent;
+  background: linear-gradient(180deg, #fff0d4 0%, #f0c481 48%, #c18a48 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(30, 15, 5, 0.55));
+  white-space: nowrap;
+}
+.fb-brand .sub {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 8.5px;
+  letter-spacing: 0.36em;
+  padding-left: 0.36em;
+  color: rgba(235, 196, 148, 0.64);
+  white-space: nowrap;
+}
+
+.felt {
+  position: relative;
+  z-index: 3;
+  height: 7px;
+  margin: 0 2px;
+  border-radius: 3px 3px 1px 1px;
+  background: repeating-linear-gradient(90deg, #822327 0 3px, #5d161a 3px 6px, #8f292c 6px 8px, #4f1114 8px 11px);
+  box-shadow: inset 0 -2px 2px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 200, 140, 0.18);
+  opacity: 0.92;
+}
+
+.keybed {
+  position: relative;
+  z-index: 1;
+  margin-top: 0;
+  padding-bottom: 4px;
+  border-radius: 4px 4px 12px 12px;
+  background: #090605;
+  box-shadow: inset 0 8px 13px rgba(0, 0, 0, 0.9), inset 0 -2px 4px rgba(255, 210, 160, 0.07), 0 1px 0 rgba(255, 224, 180, 0.15);
+  overflow: hidden;
+}
+
+.keys {
+  position: relative;
+  display: flex;
+  height: var(--key-h);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ---------- White keys ---------- */
+.wkey {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  z-index: 1;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 2px 2px 8px 8px;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0) 8%, rgba(156, 118, 70, 0.04) 74%, rgba(105, 72, 38, 0.2) 100%),
+    linear-gradient(180deg, #dcc7a7 0%, #f8eedc 4.5%, #fffaf1 15%, #fbf3e4 52%, #f5ead6 82%, #eedec3 94%, #d9c09a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 2px 0 0 rgba(255, 255, 255, 0.48),
+    inset -2px 0 0 rgba(105, 72, 38, 0.14),
+    inset 0 -12px 14px rgba(255, 255, 255, 0.32),
+    0 4px 0 #b89c73,
+    0 7px 8px rgba(0, 0, 0, 0.46);
+  transition: transform 0.055s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.055s ease, background 0.07s ease;
+  will-change: transform;
+}
+.wkey:not(:last-child) { border-right: 1px solid rgba(48, 29, 14, 0.52); }
+
+.wkey::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(var(--glow-rgb), 0.46) 0%, rgba(var(--glow-rgb), 0.16) 34%, rgba(var(--glow-rgb), 0.035) 62%, rgba(var(--glow-rgb), 0) 82%);
+  opacity: 0;
+  transition: opacity 0.11s ease;
+}
+.wkey::after {
+  content: "";
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: 5px;
+  height: 2px;
+  z-index: 2;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.5);
+  opacity: 0.55;
+  pointer-events: none;
+  transition: background 0.1s ease, opacity 0.1s ease, box-shadow 0.1s ease;
+}
+.wkey.is-active {
+  transform: translateY(4px);
+  background:
+    linear-gradient(180deg, rgba(78, 48, 22, 0.22) 0%, rgba(255, 255, 255, 0) 18%),
+    linear-gradient(180deg, #f6e9d4 0%, #f0dfc4 54%, #e5cfab 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 2px 0 0 rgba(255, 255, 255, 0.34),
+    inset -2px 0 0 rgba(100, 68, 35, 0.18),
+    inset 0 3px 9px rgba(78, 48, 20, 0.28),
+    0 1px 0 #b89c73,
+    0 2px 4px rgba(0, 0, 0, 0.4),
+    0 0 24px rgba(var(--glow-rgb), 0.34);
+}
+.wkey.is-active::before { opacity: 1; }
+.wkey.is-active::after {
+  background: rgb(var(--glow-rgb));
+  opacity: 1;
+  box-shadow: 0 0 13px 2px rgba(var(--glow-rgb), 0.72);
+}
+
+/* ---------- Black keys ---------- */
+.bkey {
+  position: absolute;
+  top: 0;
+  left: calc(var(--gap) * 100% / 14);
+  width: calc(100% / 14 * 0.615);
+  height: 62.5%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  z-index: 5;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transform: translateX(-50%);
+  border-radius: 3px 3px 9px 9px;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0) 22%, rgba(0, 0, 0, 0.25) 80%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(180deg, #3e352e 0%, #241d18 8%, #13100d 43%, #0a0807 72%, #1b1511 90%, #2f251d 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 2px 0 1px rgba(255, 255, 255, 0.085),
+    inset -2px 0 2px rgba(0, 0, 0, 0.7),
+    inset 0 -7px 8px rgba(0, 0, 0, 0.5),
+    0 5px 0 #060504,
+    0 9px 9px rgba(0, 0, 0, 0.55),
+    0 14px 16px rgba(0, 0, 0, 0.36);
+  transition: transform 0.055s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.055s ease, background 0.07s ease;
+  will-change: transform;
+}
+.bkey::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 5px;
+  height: 24%;
+  z-index: 1;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.17), rgba(255, 255, 255, 0));
+  filter: blur(1.5px);
+  pointer-events: none;
+}
+.bkey::after {
+  content: "";
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: 5px;
+  height: 5px;
+  z-index: 2;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.02));
+  opacity: 0.55;
+  pointer-events: none;
+  transition: background 0.1s ease, opacity 0.1s ease, box-shadow 0.1s ease;
+}
+.bkey.is-active {
+  transform: translateX(-50%) translateY(3px);
+  background:
+    linear-gradient(180deg, rgba(var(--glow-rgb), 0.34) 0%, rgba(var(--glow-rgb), 0) 40%),
+    linear-gradient(180deg, #443a31 0%, #281f19 28%, #15100d 70%, #211812 93%, #403022 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 2px 0 1px rgba(255, 255, 255, 0.085),
+    inset -2px 0 2px rgba(0, 0, 0, 0.7),
+    0 2px 0 #060504,
+    0 4px 5px rgba(0, 0, 0, 0.5),
+    0 0 26px rgba(var(--glow-rgb), 0.52);
+}
+.bkey.is-active::after {
+  background: rgb(var(--glow-rgb));
+  opacity: 1;
+  box-shadow: 0 0 14px 2px rgba(var(--glow-rgb), 0.75);
+}
+
+/* ---------- Labels on keys ---------- */
+.key-labels {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(14px, 1.7vh, 20px);
+  z-index: 4;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  white-space: nowrap;
+  line-height: 1;
+}
+.pitch {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(14px, 1.24vw, 18px);
+  letter-spacing: 0.015em;
+  color: #7a593a;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  transition: color 0.1s ease;
+}
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 25px;
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: #a34f15;
+  background: linear-gradient(180deg, #fffaf1 0%, #f7e9d3 55%, #edd8b8 100%);
+  border: 1px solid rgba(158, 104, 48, 0.44);
+  box-shadow: 0 2px 0 #c2a37b, 0 4px 6px rgba(80, 45, 15, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  transition: transform 0.07s ease, color 0.07s ease, background 0.07s ease, border-color 0.07s ease, box-shadow 0.07s ease;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.wkey.is-active .pitch { color: #3e2411; }
+.wkey.is-active .kbd {
+  transform: translateY(1px);
+  color: #ffe0b4;
+  background: linear-gradient(180deg, #412a19 0%, #2b190c 100%);
+  border-color: rgba(20, 10, 4, 0.9);
+  box-shadow: 0 1px 0 #190d06, inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 14px rgba(var(--glow-rgb), 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.bkey .key-labels {
+  bottom: clamp(10px, 1.4vh, 15px);
+  gap: 6px;
+}
+.bkey .pitch {
+  font-size: clamp(12px, 1.01vw, 14.5px);
+  font-weight: 600;
+  color: #ecd3ad;
+  opacity: 0.92;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+.bkey .kbd {
+  height: 22px;
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  color: #ffd8a2;
+  background: linear-gradient(180deg, rgba(255, 230, 195, 0.16), rgba(255, 230, 195, 0.05));
+  border: 1px solid rgba(255, 213, 160, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 2px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+.bkey.is-active .pitch { color: #fff2dc; opacity: 1; }
+.bkey.is-active .kbd {
+  color: #2b180b;
+  background: linear-gradient(180deg, #ffe8c1 0%, #ffbd68 100%);
+  border-color: rgba(255, 233, 200, 0.8);
+  box-shadow: 0 0 16px rgba(var(--glow-rgb), 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.62);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* ============================================================
+   Pedal deck
+   ============================================================ */
+.pedal-deck {
+  position: relative;
+  z-index: 1;
+  width: 390px;
+  max-width: 72%;
+  margin: -12px auto 0;
+  padding: 26px 20px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 1px solid rgba(255, 214, 160, 0.1);
+  border-top: 0;
+  border-radius: 0 0 26px 26px;
+  background: linear-gradient(180deg, #1c120c 0%, #2a1a12 38%, #1c110c 100%);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 214, 165, 0.15), inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.pedal-deck.is-sustaining {
+  border-color: rgba(255, 190, 112, 0.26);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.55), 0 0 40px rgba(255, 150, 70, 0.2), inset 0 1px 0 rgba(255, 214, 165, 0.18);
+}
+.pedal-cap {
+  order: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 9px 0 0;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: #b79f85;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1;
+}
+.pedal-cap .led { width: 5px; height: 5px; }
+.pedal-deck.is-sustaining .pedal-cap .led {
+  background: #ffb454;
+  box-shadow: 0 0 0 3px rgba(255, 180, 84, 0.15), 0 0 11px rgba(255, 180, 84, 0.95);
+}
+.pedal-cap em { font-style: normal; color: rgba(255, 200, 136, 0.5); }
+.pedal-cap .cap-hint {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #a8947f;
+  padding-left: 7px;
+  border-left: 1px solid rgba(255, 220, 180, 0.16);
+}
+
+.pedal {
+  order: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 164px;
+  height: 44px;
+  padding: 0 0 2px;
+  border: 0;
+  outline: none;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transform-origin: 50% 0%;
+  clip-path: polygon(7% 0%, 93% 0%, 100% 100%, 0% 100%);
+  background:
+    linear-gradient(90deg, rgba(73, 43, 10, 0.55) 0%, rgba(255, 244, 214, 0.1) 12%, rgba(255, 249, 228, 0.42) 34%, rgba(255, 236, 196, 0.08) 58%, rgba(74, 43, 9, 0.5) 100%),
+    linear-gradient(180deg, #fbe7ba 0%, #e8c27d 17%, #c5964e 55%, #9a6c32 86%, #7d5524 100%);
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.55));
+  transition: transform 0.075s ease, filter 0.075s ease, background 0.1s ease;
+}
+.pedal::before {
+  content: "";
+  position: absolute;
+  inset: 3px 6px 4px;
+  clip-path: polygon(7% 0%, 93% 0%, 100% 100%, 0% 100%);
+  background: linear-gradient(180deg, rgba(255, 251, 235, 0.5) 0%, rgba(255, 255, 255, 0.05) 26%, rgba(82, 48, 10, 0.16) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+.pedal::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(66, 38, 8, 0.62), rgba(255, 240, 200, 0.24));
+  pointer-events: none;
+}
+.pedal span {
+  position: relative;
+  z-index: 1;
+  transform: translateY(2px);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  padding-left: 0.28em;
+  color: rgba(62, 36, 8, 0.82);
+  text-shadow: 0 1px 0 rgba(255, 245, 220, 0.38);
+  pointer-events: none;
+}
+.pedal:hover { filter: drop-shadow(0 6px 9px rgba(0, 0, 0, 0.55)) brightness(1.06); }
+.pedal.is-active {
+  transform: translateY(5px) scaleY(0.9);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55)) brightness(1.16) saturate(1.08);
+}
+.pedal.is-active::before { background: linear-gradient(180deg, rgba(255, 251, 235, 0.3) 0%, rgba(255, 255, 255, 0.03) 30%, rgba(82, 48, 10, 0.25) 100%); }
+.pedal.is-active::after { background: linear-gradient(180deg, rgba(255, 224, 160, 0.35), rgba(84, 48, 9, 0.65)); }
+
+/* ============================================================
+   Hints footer
+   ============================================================ */
+.hints {
+  margin-top: auto;
+  padding: 13px var(--pad) 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  color: #9d8b79;
+  font-size: 11.5px;
+  letter-spacing: 0.035em;
+  line-height: 1.4;
+}
+.hint { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .hint-key { display: none; }
+  .hint.hint-touch { display: inline-flex; }
+}
+.hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 210, 155, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #e3bf92;
+  line-height: 1;
+}
+.mouse-ico {
+  position: relative;
+  width: 11px;
+  height: 16px;
+  border: 1.2px solid rgba(226, 191, 146, 0.8);
+  border-radius: 6px;
+  flex: none;
+}
+.mouse-ico::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 1.4px;
+  height: 3.5px;
+  border-radius: 2px;
+  background: rgba(255, 196, 126, 0.9);
+  transform: translateX(-50%);
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 1220px) {
+  .timbre .t-en { display: none; }
+  .timbre { padding: 0 13px; }
+}
+
+@media (max-width: 1060px) {
+  :root { --pad: 26px; }
+  .console { flex-basis: 420px; width: 420px; }
+  .hero { gap: 28px; }
+  .fb-side.left span:last-child, .fb-side.left .fb-sep { display: none; }
+}
+
+@media (max-width: 960px) {
+  .hero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+    margin-top: 4px;
+  }
+  .hero-copy { flex: none; }
+  .console { width: 100%; flex: none; }
+  .topbar { padding-top: 14px; }
+  .piano { padding-left: 16px; padding-right: 16px; }
+}
+
+@media (max-width: 880px) {
+  :root { --pad: 16px; }
+  .topbar { flex-wrap: wrap; row-gap: 10px; padding-bottom: 4px; }
+  .timbre-picker {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0;
+    justify-content: center;
+  }
+  .timbres {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .timbres::-webkit-scrollbar { display: none; }
+  .stage {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 16px 14px;
+    margin-top: 12px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 180, 100, 0.38) transparent;
+    -webkit-overflow-scrolling: touch;
+  }
+  .stage::-webkit-scrollbar { height: 6px; }
+  .stage::-webkit-scrollbar-thumb { background: rgba(255, 180, 100, 0.34); border-radius: 6px; }
+  .piano-wrap { min-width: 880px; max-width: none; margin: 0 auto; }
+  .pitch { font-size: 15px; }
+  .bkey .pitch { font-size: 12.5px; }
+  .kbd { font-size: 10.5px; }
+  .bkey .kbd { font-size: 9.5px; }
+  /* On narrow screens the piano scrolls sideways. Touch drags over the keys pan the
+     keyboard (natural on phones) while taps and multi-finger chords still play;
+     mouse drags keep doing glissando. */
+  .wkey, .bkey { touch-action: pan-x; }
+  .fb-side.left { display: none; }
+  .fallboard { grid-template-columns: 1fr auto 1fr; }
+  .fb-side.right { justify-content: flex-end; }
+}
+
+@media (max-width: 600px) {
+  .topbar { padding: 13px 16px 8px; gap: 10px; }
+  .brand { gap: 9px; }
+  .brand-mark { width: 34px; height: 34px; border-radius: 10px; padding: 7px 7px 6px; }
+  .brand-mark i:nth-child(2) { left: 11px; top: 7px; }
+  .brand-mark i:nth-child(4) { right: 11px; top: 7px; }
+  .brand-name { font-size: 20px; }
+  .brand-sub { font-size: 9px; }
+  .volume { display: none; }
+  .demo-btn { height: 34px; padding: 0 13px 0 12px; font-size: 11.5px; }
+  .timbre-picker { gap: 8px; }
+  .tp-label { font-size: 9px; letter-spacing: 0.2em; }
+  .timbres { padding: 3px; gap: 2px; }
+  .timbre { height: 27px; padding: 0 12px; font-size: 12px; }
+  .hero { padding-top: 8px; gap: 16px; }
+  .eyebrow { font-size: 9.5px; letter-spacing: 0.17em; margin-bottom: 11px; gap: 8px; }
+  .eyebrow::before { width: 18px; }
+  h1 { font-size: clamp(29px, 8.2vw, 40px); line-height: 1.18; }
+  .lead { font-size: 13px; line-height: 1.8; margin-top: 12px; }
+  .sound-hint { margin-top: 11px; font-size: 10.5px; }
+  .console { padding: 15px 15px 13px; border-radius: 18px; }
+  .console-top { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .range-block { padding-right: 12px; }
+  .mini-label { font-size: 8px; letter-spacing: 0.07em; gap: 4px; margin-bottom: 7px; }
+  .range-value { font-size: 30px; gap: 5px; }
+  .range-value i { font-size: 21px; }
+  .range-sub { font-size: 10px; letter-spacing: 0.01em; white-space: normal; min-height: 27px; }
+  .pedal-state { font-size: 17px; height: 30px; gap: 5px; }
+  .pedal-state kbd { font-size: 8px; padding: 4px 5px; }
+  .octave-row { margin-top: 11px; padding-top: 10px; gap: 6px; }
+  .oct-btn { width: 28px; height: 28px; }
+  .metro-row { margin-top: 11px; padding-top: 10px; gap: 8px 7px; }
+  .metro-toggle { height: 28px; padding: 0 10px 0 8px; font-size: 11px; }
+  .metro-range { order: 5; flex: 1 0 100%; }
+  .metro-vol { margin-left: 0; }
+  .sel-rail { height: 41px; }
+  .pedal-deck { width: 320px; max-width: 78%; padding-top: 22px; }
+  .hints { padding: 12px 16px 16px; gap: 8px 14px; font-size: 10.5px; }
+  .hint:nth-child(3) { flex-basis: 100%; justify-content: center; }
+}
+
+@media (max-width: 380px) {
+  .console-top { grid-template-columns: 1fr; gap: 11px; }
+  .range-block { padding-right: 0; padding-bottom: 10px; border-right: 0; border-bottom: 1px solid rgba(255, 220, 180, 0.1); }
+  .range-sub { min-height: 0; }
+  .pedal-state { height: 26px; }
+}
+
+@media (max-height: 830px) and (min-width: 961px) {
+  :root { --key-h: clamp(252px, 34vh, 330px); }
+  .topbar { padding-top: 12px; padding-bottom: 6px; }
+  .hero { margin-top: 2px; padding-top: 4px; }
+  .eyebrow { margin-bottom: 10px; }
+  .lead { margin-top: 10px; }
+  .sound-hint { margin-top: 9px; padding-top: 5px; padding-bottom: 5px; }
+  .console { padding: 14px 18px 12px; }
+  .octave-row { margin-top: 10px; padding-top: 10px; }
+  .metro-row { margin-top: 9px; padding-top: 8px; }
+  .stage { margin-top: 10px; }
+  .fallboard { height: 50px; }
+  .fb-brand .name { font-size: 23px; }
+  .piano { padding-bottom: 16px; }
+  .pedal-deck { padding-top: 23px; padding-bottom: 9px; }
+  .pedal { height: 40px; width: 156px; }
+  .pedal-cap { margin-top: 7px; }
+  .hints { padding-top: 8px; padding-bottom: 9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb, .sound-hint .pulse::after { animation: none; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true">
+  <span class="orb orb-1"></span>
+  <span class="orb orb-2"></span>
+  <span class="orb orb-3"></span>
+</div>
+
+<div class="page">
+  <header class="topbar">
+    <div class="brand" aria-label="LUMEN 流光钢琴">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="brand-text">
+        <span class="brand-name">LUMEN</span>
+        <span class="brand-sub">流光钢琴</span>
+      </span>
+    </div>
+    <div class="timbre-picker" id="timbrePicker" role="radiogroup" aria-label="钢琴音色">
+      <span class="tp-label" aria-hidden="true">音色</span>
+      <div class="timbres" id="timbreList"></div>
+    </div>
+    <div class="top-actions">
+      <button class="demo-btn" id="demoBtn" type="button" aria-pressed="false" title="听一段由这架钢琴演奏的琶音">
+        <span class="demo-ico" aria-hidden="true"></span>
+        <span id="demoLabel">试听音色</span>
+      </button>
+      <label class="volume" aria-label="音量">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9.5v5h3.4l4.6 3.7V5.8L7.4 9.5H4z"/>
+          <path d="M15.6 9.2a4 4 0 0 1 0 5.6"/>
+          <path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/>
+        </svg>
+        <input class="vol" id="volSlider" type="range" min="0" max="100" step="1" value="82" aria-label="音量">
+      </label>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-label="介绍">
+      <div class="hero-copy">
+        <p class="eyebrow"><span>QWERTY GRAND</span><span class="dot"></span><span id="timbreTag">古典柔音</span></p>
+        <h1>指尖落下，皆是<span class="grad">琴音</span>。</h1>
+        <p class="lead">把键盘变成一台会发光的钢琴。<strong>十四个白键</strong>，黑键只落在白键之间，随选区平移而变。</p>
+        <p class="sound-hint" id="soundHint"><span class="pulse" aria-hidden="true"></span>按下任意琴键，开启声音</p>
+      </div>
+
+      <aside class="console" id="console" aria-label="演奏控制">
+        <div class="console-top">
+          <div class="range-block">
+            <span class="mini-label">当前选区 <span class="slash">/</span> RANGE</span>
+            <div class="range-value" id="rangeValue" aria-live="polite">C4 <i>—</i> B5</div>
+            <div class="range-sub" id="rangeSub">中央 C 起始 · 10 黑键 / 24 音</div>
+          </div>
+          <div class="pedal-block">
+            <span class="mini-label">延音踏板 <span class="slash">/</span> SUSTAIN</span>
+            <div class="pedal-state"><span class="led" aria-hidden="true"></span><span id="pedalText">松开</span><kbd>Space</kbd></div>
+            <div class="range-sub" id="pedalSub">按住不放，让琴音延续</div>
+          </div>
+        </div>
+        <div class="octave-row" role="group" aria-label="平移选区">
+          <button class="oct-btn" id="selLeft" type="button" aria-label="向左平移一个白键" title="向左平移一个白键（←）"><span aria-hidden="true">←</span></button>
+          <div class="sel-rail" id="selRail" role="slider" tabindex="0" aria-label="选区起点" aria-valuemin="0" aria-valuemax="28" aria-valuenow="14" aria-valuetext="起点 C4" title="点击或拖动，平移选区">
+            <div class="sel-track" id="selTrack">
+              <div class="rail-window" id="railWindow" aria-hidden="true"></div>
+            </div>
+            <div class="rail-labels" id="railLabels" aria-hidden="true"></div>
+          </div>
+          <button class="oct-btn" id="selRight" type="button" aria-label="向右平移一个白键" title="向右平移一个白键（→）"><span aria-hidden="true">→</span></button>
+        </div>
+        <div class="metro-row" id="metronome" role="group" aria-label="节拍器">
+          <button class="metro-toggle" id="metroToggle" type="button" aria-pressed="false" title="开始 / 停止节拍器">
+            <span class="metro-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 3.5h5.6l4.3 17H4.9l4.3-17z"/><path d="M12 16.6l3.9-10.4"/></svg></span>
+            <span>节拍器</span>
+          </button>
+          <div class="metro-beats" id="metroBeats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="metro-tempo">
+            <button class="metro-step" id="metroDown" type="button" aria-label="减慢 1 BPM" title="减慢">−</button>
+            <button class="metro-bpm" id="metroBpm" type="button" title="连续轻点可按击打定速" aria-label="当前速度 88 BPM"><b id="metroBpmText">88</b><span>BPM</span></button>
+            <button class="metro-step" id="metroUp" type="button" aria-label="加快 1 BPM" title="加快">+</button>
+          </div>
+          <input class="vol metro-range" id="metroTempo" type="range" min="40" max="208" step="1" value="88" aria-label="节拍速度">
+          <label class="metro-vol" title="节拍器音量">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9.5v5h3.4l4.6 3.7V5.8L7.4 9.5H4z"/>
+              <path d="M15.4 9.4a4 4 0 0 1 0 5.2"/>
+            </svg>
+            <input class="vol metro-vol-range" id="metroVolRange" type="range" min="0" max="100" step="1" value="55" aria-label="节拍器音量">
+          </label>
+        </div>
+      </aside>
+    </section>
+
+    <section class="stage" id="stage" aria-label="钢琴键盘">
+      <div class="piano-wrap">
+        <div class="piano-aura" aria-hidden="true"></div>
+        <div class="piano" id="piano">
+          <div class="fallboard">
+            <div class="fb-side left"><span>No. 14</span><span class="fb-sep"></span><span>White Keys</span></div>
+            <div class="fb-brand">
+              <span class="name">LUMEN</span>
+              <span class="sub">流光钢琴</span>
+            </div>
+            <div class="fb-side right"><span class="light-dot" aria-hidden="true"></span><span id="fbRange">C4 — B5</span></div>
+          </div>
+          <div class="felt" aria-hidden="true"></div>
+          <div class="keybed">
+            <div class="keys" id="keys" role="group" aria-label="十四个白键的钢琴键盘"></div>
+          </div>
+        </div>
+
+        <div class="pedal-deck" id="pedalDeck">
+          <div class="pedal-cap">
+            <span class="led" aria-hidden="true"></span>
+            <span>延音踏板</span>
+            <em>SUSTAIN</em>
+            <span class="cap-hint">按住空格</span>
+          </div>
+          <button class="pedal" id="sustainPedal" type="button" aria-label="延音踏板，按住空格键或按住鼠标" aria-pressed="false"><span>SPACE</span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="hints" aria-label="操作提示">
+    <span class="hint hint-key"><kbd>←</kbd><kbd>→</kbd>平移选区</span>
+    <span class="hint hint-key"><kbd>Space</kbd>按住延音</span>
+    <span class="hint hint-key"><span class="mouse-ico" aria-hidden="true"></span>鼠标 / 触屏 支持滑奏与和弦</span>
+    <span class="hint hint-key"><kbd>⌫</kbd>即 Backspace</span>
+    <span class="hint hint-touch"><span class="mouse-ico" aria-hidden="true"></span>轻点琴键弹奏 · 多指和弦</span>
+    <span class="hint hint-touch">横向滑动琴键区查看全部 14 键</span>
+    <span class="hint hint-touch">拖动滑轨或点 ◀ ▶ 平移选区</span>
+    <span class="hint hint-touch">点按金色踏板延音</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================
+     Utilities
+     ============================================================ */
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  /* ============================================================
+     Timbre presets — five acoustic-piano voices.
+     Every voice shares the same engine; only the voicing, envelope
+     and room differ. All of them keep the top end soft and wooden.
+     ============================================================ */
+  const TIMBRE_DEFAULTS = {
+    // bus tone shaping
+    lowShelfF: 175, lowShelfGain: 1.7,
+    warmthF: 380, warmthQ: 0.62, warmthGain: 1.1,
+    focusF: 1100, focusQ: 0.8, focusGain: 0,
+    hushF: 2500, hushQ: 0.55, hushGain: 0.2,
+    silkF: 4200, silkGain: -1.2,
+    veilF: 9000, veilQ: 0.4,
+    // string spectrum
+    tiltBody: 1.34, tiltBodyOct: 0.07,
+    tiltSheen: 0.98, tiltSheenOct: 0.06,
+    strike: 0.118, combFloor: 0.24,
+    formWarmF: 430, formWarmGain: 0.2,
+    formMidF: 1150, formMidGain: 0.08,
+    rollF: 3000, rollPow: 0.66,
+    hammerF: 8200,
+    colour: 0.03,
+    bodyShareK: 13, bodySharePow: 2,
+    phaseDisp: 0.045, phasePow: 1.45,
+    // unison strings (cents)
+    spreadLow: 0.55, spreadMid: 0.95, spreadHigh: 1.15,
+    unison0: 0.57, unison1: 0.43,
+    // envelopes (seconds unless noted)
+    ring: 6.4, ringFall: 3.7, ringMin: 2.4,
+    fastLevel: 0.38, fastFall: 0.06,
+    tSwitch: 0.22,
+    tauFastK: 0.05, tauSlowK: 0.22,
+    attackBase: 0.0065, attackFall: 0.002,
+    peak: 0.58,
+    // sheen layer + felt thunk
+    sheenPeak: 0.7, sheenVelPow: 1.35,
+    sheenDur: 1.15, sheenDurFall: 0.6, sheenDurMin: 0.25,
+    sheenDetune: 0.3,
+    thunkPeak: 0.034, thunkFreqF: 1.2, thunkFreqBase: 200, thunkFMin: 240, thunkFMax: 820,
+    thunkLp: 1500,
+    // per-voice lowpass
+    filterQ: 0.25,
+    cutPeakBase: 1250, cutPeakVel: 4200, cutPeakFreq: 1.0, cutPeakMin: 1600, cutPeakMax: 5600,
+    cutRestBase: 1000, cutRestVel: 2600, cutRestFreq: 0.7, cutRestMin: 1200, cutRestMax: 3800,
+    cutTauBase: 0.32, cutTauReg: 0.28,
+    // space & bus
+    dry: 0.95, wet: 0.26, sendLp: 3400,
+    irSeconds: 3.0, irDecay: 4.4, irPre: 0.022, irBright: 0.36, irBrightFall: 0.24, irTap: 0.15,
+    compThreshold: -12, compKnee: 20, compRatio: 2, compAttack: 0.012, compRelease: 0.28,
+    trim: 0.86,
+    // key release
+    relBase: 0.24, relFall: 0.13
+  };
+
+  const TIMBRES = {
+    classic: {
+      name: '古典', en: 'Classic', tag: '古典柔音',
+      desc: '圆润、木质感强的音乐会三角，柔和收敛，久听不累。'
+    },
+    hall: {
+      name: '大厅', en: 'Hall', tag: '大厅三角',
+      desc: '更开阔的厅堂共鸣，泛音舒展，尾音悠长。',
+      tiltBody: 1.2, tiltSheen: 0.86, sheenPeak: 0.86, sheenDur: 1.24,
+      bodyShareK: 15, bodySharePow: 2.1,
+      hushGain: 0.4, silkF: 4400, silkGain: -0.2, veilF: 10500,
+      cutPeakVel: 4600, cutPeakMax: 6400, cutRestVel: 2900, cutRestMax: 4300,
+      ring: 6.9, ringFall: 3.6, fastLevel: 0.34, tauSlowK: 0.235,
+      spreadMid: 1.05,
+      lowShelfGain: 1.2, warmthGain: 0.8,
+      dry: 0.93, wet: 0.31, sendLp: 3900,
+      irSeconds: 3.6, irDecay: 3.7, irBright: 0.42, irTap: 0.18,
+      trim: 0.85
+    },
+    felt: {
+      name: '毡感', en: 'Felt', tag: '毡感夜曲',
+      desc: '毛毡弱音下的私语，蓬松、暗暖，适合深夜慢弹。',
+      tiltBody: 1.58, tiltBodyOct: 0.09, tiltSheen: 1.38,
+      sheenPeak: 0.3, sheenDur: 0.6, sheenDurMin: 0.2, sheenDurFall: 0.4,
+      bodyShareK: 10, rollF: 2300, rollPow: 0.9, hammerF: 6200,
+      lowShelfGain: 2.2, warmthF: 360, warmthGain: 1.6,
+      hushGain: -1.4, silkF: 3300, silkGain: -5.0, veilF: 5200,
+      filterQ: 0.3,
+      cutPeakBase: 1000, cutPeakVel: 2600, cutPeakFreq: 0.8, cutPeakMin: 1300, cutPeakMax: 3600,
+      cutRestBase: 750, cutRestVel: 1500, cutRestFreq: 0.55, cutRestMin: 950, cutRestMax: 2500,
+      attackBase: 0.011, attackFall: 0.003, peak: 0.5,
+      ring: 6.0, ringFall: 3.4, fastLevel: 0.46, fastFall: 0.05,
+      thunkPeak: 0.06, thunkLp: 900, thunkFMax: 520,
+      spreadLow: 0.4, spreadMid: 0.7, spreadHigh: 0.85,
+      dry: 0.97, wet: 0.18, sendLp: 2600,
+      irSeconds: 2.4, irDecay: 5.2, irBright: 0.3, irTap: 0.12,
+      relBase: 0.3, relFall: 0.14,
+      trim: 0.9
+    },
+    upright: {
+      name: '立式', en: 'Upright', tag: '阁楼立式',
+      desc: '老式立式钢琴的木味与中频，略带颗粒感，像在客厅里。',
+      tiltBody: 1.26, tiltSheen: 1.02, strike: 0.142, combFloor: 0.3,
+      bodyShareK: 11, bodySharePow: 2.2,
+      formWarmF: 520, formWarmGain: 0.22, formMidF: 980, formMidGain: 0.14,
+      rollF: 2700, rollPow: 0.88,
+      lowShelfF: 190, lowShelfGain: 1.0,
+      warmthF: 520, warmthQ: 0.7, warmthGain: 1.6,
+      focusF: 1050, focusQ: 0.9, focusGain: 0.9,
+      hushF: 2400, hushGain: 0.6, silkF: 3800, silkGain: -3.0, veilF: 7800,
+      cutPeakVel: 3800, cutPeakMax: 5000, cutRestVel: 2400, cutRestMax: 3600,
+      spreadLow: 0.9, spreadMid: 1.4, spreadHigh: 1.6,
+      ring: 5.4, ringFall: 3.2, fastLevel: 0.3, fastFall: 0.05, tSwitch: 0.18,
+      sheenPeak: 0.58, sheenDur: 0.75, sheenDurFall: 0.45, sheenDurMin: 0.2,
+      thunkPeak: 0.05, thunkLp: 1300,
+      dry: 0.96, wet: 0.17, sendLp: 3000,
+      irSeconds: 2.1, irDecay: 5.4, irBright: 0.38, irTap: 0.14,
+      compRatio: 2.2, trim: 0.83
+    },
+    romance: {
+      name: '浪漫', en: 'Romance', tag: '浪漫歌唱',
+      desc: '绵长的歌唱性与丝绒般的包络，适合抒情旋律。',
+      tiltBody: 1.46, tiltBodyOct: 0.08, tiltSheen: 1.2,
+      sheenPeak: 0.46, sheenDur: 1.0, sheenDurFall: 0.55,
+      bodyShareK: 14, bodySharePow: 2.1, rollF: 2700, rollPow: 0.82,
+      lowShelfF: 165, lowShelfGain: 2.4, warmthF: 360, warmthGain: 1.5,
+      hushGain: -0.7, silkF: 4000, silkGain: -3.2, veilF: 7600,
+      cutPeakBase: 1150, cutPeakVel: 3400, cutPeakMax: 4800,
+      cutRestBase: 950, cutRestVel: 2100, cutRestMax: 3300,
+      ring: 7.0, ringFall: 3.6, fastLevel: 0.46, fastFall: 0.05, tSwitch: 0.26,
+      tauFastK: 0.055, tauSlowK: 0.245,
+      attackBase: 0.009, attackFall: 0.002, peak: 0.56,
+      spreadLow: 0.6, spreadMid: 1.05, spreadHigh: 1.2,
+      dry: 0.95, wet: 0.3, sendLp: 3200,
+      irSeconds: 3.3, irDecay: 4.0, irBright: 0.34, irTap: 0.16,
+      trim: 0.84
+    }
+  };
+
+  const TIMBRE_ORDER = ['classic', 'hall', 'felt', 'upright', 'romance'];
+  const DEFAULT_TIMBRE = 'classic';
+
+  function resolveTimbre(name) {
+    const over = TIMBRES[name] || TIMBRES[DEFAULT_TIMBRE];
+    const out = {};
+    for (const key in TIMBRE_DEFAULTS) out[key] = key in over ? over[key] : TIMBRE_DEFAULTS[key];
+    return out;
+  }
+
+  /* ============================================================
+     PianoSynth — warm, classical Web Audio piano with selectable
+     acoustic voices (unison body strings + short sheen layer).
+     ============================================================ */
+  class PianoSynth {
+    constructor(ctx, options = {}) {
+      this.ctx = ctx;
+      this.voices = new Map();      // midi -> current voice (sustained or held)
+      this.allVoices = new Set();   // includes fading voices
+      this.sustain = false;
+      this.maxVoices = 30;
+      this.waveCache = new Map();
+
+      this.timbre = TIMBRES[options.timbre] ? options.timbre : DEFAULT_TIMBRE;
+      this.p = resolveTimbre(this.timbre);
+
+      this._buildGraph();
+      this.noiseBuffer = this._makeNoiseBuffer();
+
+      const vol = options.volume == null ? 82 : options.volume;
+      this.volume = clamp(vol, 0, 100);
+      this.master.gain.value = Math.pow(this.volume / 100, 1.3);
+      this._levelBuf = new Float32Array(this.analyser.fftSize);
+    }
+
+    _buildGraph() {
+      const ctx = this.ctx;
+      const p = this.p;
+
+      this.input = ctx.createGain();
+      this.input.gain.value = 1;
+
+      // Tone bus: rumble cut, wooden low shelf, warmth bump, optional mid focus,
+      // then gentle taming of the presence range and a soft, rolled-off top.
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 30;
+      hp.Q.value = 0.5;
+
+      const lowShelf = ctx.createBiquadFilter();
+      lowShelf.type = 'lowshelf';
+      lowShelf.frequency.value = p.lowShelfF;
+      lowShelf.gain.value = p.lowShelfGain;
+
+      const warmth = ctx.createBiquadFilter();
+      warmth.type = 'peaking';
+      warmth.frequency.value = p.warmthF;
+      warmth.Q.value = p.warmthQ;
+      warmth.gain.value = p.warmthGain;
+
+      const focus = ctx.createBiquadFilter();
+      focus.type = 'peaking';
+      focus.frequency.value = p.focusF;
+      focus.Q.value = p.focusQ;
+      focus.gain.value = p.focusGain;
+
+      const hush = ctx.createBiquadFilter();
+      hush.type = 'peaking';
+      hush.frequency.value = p.hushF;
+      hush.Q.value = p.hushQ;
+      hush.gain.value = p.hushGain;
+
+      const silk = ctx.createBiquadFilter();
+      silk.type = 'highshelf';
+      silk.frequency.value = p.silkF;
+      silk.gain.value = p.silkGain;
+
+      const veil = ctx.createBiquadFilter();
+      veil.type = 'lowpass';
+      veil.frequency.value = p.veilF;
+      veil.Q.value = p.veilQ;
+
+      this.input.connect(hp);
+      hp.connect(lowShelf);
+      lowShelf.connect(warmth);
+      warmth.connect(focus);
+      focus.connect(hush);
+      hush.connect(silk);
+      silk.connect(veil);
+
+      // Dry + dark, spacious hall reverb (send is low-passed so the tail stays warm).
+      const dry = ctx.createGain();
+      dry.gain.value = p.dry;
+      veil.connect(dry);
+
+      const sendLp = ctx.createBiquadFilter();
+      sendLp.type = 'lowpass';
+      sendLp.frequency.value = p.sendLp;
+      sendLp.Q.value = 0.4;
+
+      const convolver = ctx.createConvolver();
+      convolver.buffer = this._makeImpulse();
+      const wet = ctx.createGain();
+      wet.gain.value = p.wet;
+      veil.connect(sendLp);
+      sendLp.connect(convolver);
+      convolver.connect(wet);
+
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = p.compThreshold;
+      comp.knee.value = p.compKnee;
+      comp.ratio.value = p.compRatio;
+      comp.attack.value = p.compAttack;
+      comp.release.value = p.compRelease;
+
+      dry.connect(comp);
+      wet.connect(comp);
+
+      const trim = ctx.createGain();
+      trim.gain.value = p.trim;
+
+      const master = ctx.createGain();
+      master.gain.value = 0.77;
+      this.master = master;
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.82;
+      this.analyser = analyser;
+
+      comp.connect(trim);
+      trim.connect(master);
+      master.connect(analyser);
+      analyser.connect(ctx.destination);
+
+      this._nodes = { hp, lowShelf, warmth, focus, hush, silk, veil, dry, sendLp, convolver, wet, comp, trim };
+      this._irKey = this._timbreIrKey();
+    }
+
+    _timbreIrKey() {
+      const p = this.p;
+      return [p.irSeconds, p.irDecay, p.irPre, p.irBright, p.irBrightFall, p.irTap].join('|');
+    }
+
+    setTimbre(name) {
+      const next = TIMBRES[name] ? name : DEFAULT_TIMBRE;
+      if (next === this.timbre) return false;
+      this.timbre = next;
+      this.p = resolveTimbre(next);
+      this.waveCache.clear();
+      this._applyTimbre();
+      return true;
+    }
+
+    _applyTimbre() {
+      const p = this.p;
+      const n = this._nodes;
+      const t = this.ctx.currentTime;
+      const glide = (param, value) => {
+        try {
+          param.cancelScheduledValues(t);
+          param.setTargetAtTime(value, t, 0.03);
+        } catch (e) {
+          try { param.value = value; } catch (err) {}
+        }
+      };
+      glide(n.lowShelf.frequency, p.lowShelfF);
+      glide(n.lowShelf.gain, p.lowShelfGain);
+      glide(n.warmth.frequency, p.warmthF);
+      glide(n.warmth.Q, p.warmthQ);
+      glide(n.warmth.gain, p.warmthGain);
+      glide(n.focus.frequency, p.focusF);
+      glide(n.focus.Q, p.focusQ);
+      glide(n.focus.gain, p.focusGain);
+      glide(n.hush.frequency, p.hushF);
+      glide(n.hush.Q, p.hushQ);
+      glide(n.hush.gain, p.hushGain);
+      glide(n.silk.frequency, p.silkF);
+      glide(n.silk.gain, p.silkGain);
+      glide(n.veil.frequency, p.veilF);
+      glide(n.veil.Q, p.veilQ);
+      glide(n.dry.gain, p.dry);
+      glide(n.wet.gain, p.wet);
+      glide(n.sendLp.frequency, p.sendLp);
+      glide(n.trim.gain, p.trim);
+      glide(n.comp.threshold, p.compThreshold);
+      glide(n.comp.knee, p.compKnee);
+      glide(n.comp.ratio, p.compRatio);
+      glide(n.comp.attack, p.compAttack);
+      glide(n.comp.release, p.compRelease);
+
+      const irKey = this._timbreIrKey();
+      if (irKey !== this._irKey) {
+        this._irKey = irKey;
+        n.convolver.buffer = this._makeImpulse();
+      }
+    }
+
+    _makeNoiseBuffer() {
+      const ctx = this.ctx;
+      const len = Math.floor(ctx.sampleRate * 0.4);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      return buf;
+    }
+
+    _makeImpulse() {
+      const ctx = this.ctx;
+      const p = this.p;
+      const rate = ctx.sampleRate;
+      const seconds = p.irSeconds;
+      const len = Math.floor(rate * seconds);
+      const pre = Math.floor(rate * p.irPre);
+      const buf = ctx.createBuffer(2, len, rate);
+      const tap = p.irTap;
+      const tapsL = [[0.011, tap], [0.022, -tap * 0.66], [0.037, tap * 0.46], [0.059, tap * 0.33]];
+      const tapsR = [[0.013, tap * 0.94], [0.026, -tap * 0.6], [0.042, tap * 0.43], [0.065, tap * 0.3]];
+
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        let lp1 = 0;
+        let lp2 = 0;
+        for (let i = pre; i < len; i++) {
+          const t = (i - pre) / (len - pre);
+          const env = Math.exp(-p.irDecay * t) * (1 - Math.pow(t, 5));
+          const white = Math.random() * 2 - 1;
+          const a = p.irBright - p.irBrightFall * t; // the tail keeps getting darker as it decays
+          lp1 += a * (white - lp1);
+          lp2 += a * (lp1 - lp2);
+          data[i] = (lp1 * 0.62 + lp2 * 0.38) * env;
+        }
+        const taps = ch === 0 ? tapsL : tapsR;
+        for (let j = 0; j < taps.length; j++) {
+          const pos = pre + Math.floor(rate * taps[j][0]);
+          if (pos < len) data[pos] += taps[j][1];
+        }
+      }
+      return buf;
+    }
+
+    _getWaves(midi) {
+      const cached = this.waveCache.get(midi);
+      if (cached) return cached;
+
+      const ctx = this.ctx;
+      const p = this.p;
+      const freq = midiToFreq(midi);
+      const nyq = ctx.sampleRate / 2;
+      const K = Math.max(4, Math.min(30, Math.floor((nyq * 0.86) / freq)));
+      const oct = clamp(Math.log2(freq / 261.626), -2, 2);
+
+      // The body wave carries the round, singing low partials; a separate "sheen" wave
+      // holds the upper partials that flash on the strike and die away quickly (real
+      // piano partials decay faster the higher they are).
+      const tiltBody = p.tiltBody + oct * p.tiltBodyOct;
+      const tiltSheen = p.tiltSheen + oct * p.tiltSheenOct;
+
+      const bodyRe = new Float32Array(K + 1);
+      const bodyIm = new Float32Array(K + 1);
+      const sheenRe = new Float32Array(K + 1);
+      const sheenIm = new Float32Array(K + 1);
+
+      for (let k = 1; k <= K; k++) {
+        const pf = k * freq;
+
+        let comb = Math.abs(Math.sin(k * Math.PI * p.strike));
+        comb = p.combFloor + (1 - p.combFloor) * comb;
+
+        // Wooden soundboard bloom: broad warmth around 430 Hz, a small lift near 1.1 kHz,
+        // then a progressively steeper roll-off so nothing turns glassy.
+        let form = 1;
+        form += p.formWarmGain * Math.exp(-Math.pow((pf - p.formWarmF) / 260, 2));
+        form += p.formMidGain * Math.exp(-Math.pow((pf - p.formMidF) / 420, 2));
+        if (pf > p.rollF) form *= Math.pow(p.rollF / pf, p.rollPow);
+        form *= Math.exp(-Math.pow(pf / p.hammerF, 2));
+
+        // Gentle tilt variation so each note keeps its own colour.
+        const colour = 1 + p.colour * Math.sin(k * 1.7 + midi);
+
+        // Low/mid partials stay in the body; upper ones are handed to the sheen layer.
+        const bodyShare = 1 / (1 + Math.pow(k / p.bodyShareK, p.bodySharePow));
+        let bodyAmp = comb * Math.pow(k, -tiltBody) * form * bodyShare * colour;
+        if (k === 1) bodyAmp *= 1.05;
+
+        let hs = clamp((k - 1) / 4, 0, 1);
+        hs = hs * hs * (3 - 2 * hs);
+        const sheenAmp = comb * Math.pow(k, -tiltSheen) * form * hs * colour;
+
+        // Mild dispersion: partials start almost together (a firm, woody attack) and
+        // spread a little as k rises, which keeps the tone soft instead of glassy.
+        const phase = p.phaseDisp * Math.pow(k, p.phasePow);
+        bodyIm[k] = bodyAmp * Math.cos(phase);
+        bodyRe[k] = bodyAmp * Math.sin(phase);
+        sheenIm[k] = sheenAmp * Math.cos(phase + 0.25);
+        sheenRe[k] = sheenAmp * Math.sin(phase + 0.25);
+      }
+
+      const waves = {
+        body: new PeriodicWave(ctx, { real: bodyRe, imag: bodyIm }),
+        sheen: new PeriodicWave(ctx, { real: sheenRe, imag: sheenIm })
+      };
+      this.waveCache.set(midi, waves);
+      return waves;
+    }
+
+    noteOn(midi, velocity = 0.82) {
+      const ctx = this.ctx;
+      const p = this.p;
+      velocity = clamp(velocity, 0.05, 1);
+      const now = ctx.currentTime;
+      const t0 = now + 0.004;
+
+      // Re-striking a ringing note: damp the old string quickly, start a fresh one.
+      const prev = this.voices.get(midi);
+      if (prev) {
+        prev.keyHeld = false;
+        this.damp(prev, 0.045);
+        this.voices.delete(midi);
+      }
+
+      // Voice stealing, oldest unheld voice first.
+      if (this.allVoices.size >= this.maxVoices) {
+        let oldest = null;
+        for (const v of this.allVoices) {
+          if (!v.keyHeld && !v.damping && (!oldest || v.startedAt < oldest.startedAt)) oldest = v;
+        }
+        if (oldest) this.damp(oldest, 0.06);
+      }
+
+      const freq = midiToFreq(midi);
+      const reg = clamp((midi - 36) / 48, 0, 1);
+
+      // Natural ring time (seconds) gets shorter as pitch rises.
+      const ring = Math.max(p.ringMin, p.ring - reg * p.ringFall);
+      const fastLevel = p.fastLevel - reg * p.fastFall;
+      const tSwitch = p.tSwitch + 0.06 * (1 - reg);
+      const tauFast = ring * p.tauFastK;
+      const tauSlow = ring * p.tauSlowK;
+      const attack = Math.max(0.002, p.attackBase - p.attackFall * velocity);
+      const peak = p.peak * Math.pow(velocity, 1.1);
+
+      const envValueAt = (t) => {
+        if (t <= 0) return 0.0001;
+        if (t < tSwitch) return fastLevel + (1 - fastLevel) * Math.exp(-t / tauFast);
+        const vSwitch = fastLevel + (1 - fastLevel) * Math.exp(-tSwitch / tauFast);
+        return vSwitch * Math.exp(-(t - tSwitch) / tauSlow);
+      };
+
+      const stopTime = t0 + ring;
+      const fadeStart = stopTime - 0.16;
+      const attackEnd = t0 + attack;
+
+      const preMix = ctx.createGain();
+      preMix.gain.value = 1;
+
+      const env = ctx.createGain();
+      const g = env.gain;
+      g.setValueAtTime(0.0001, t0);
+      g.exponentialRampToValueAtTime(Math.max(peak, 0.0002), attackEnd);
+      g.setTargetAtTime(peak * fastLevel, attackEnd, tauFast);
+      g.setTargetAtTime(0.0001, attackEnd + tSwitch, tauSlow);
+      g.setValueAtTime(Math.max(peak * envValueAt(fadeStart - attackEnd), 0.0002), fadeStart);
+      g.exponentialRampToValueAtTime(0.0001, stopTime);
+
+      // Velocity opens the tone a little: soft touches are rounder and darker, but even a
+      // firm key press stays within a polite range.
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.value = p.filterQ;
+      const cutPeak = clamp(p.cutPeakBase + p.cutPeakVel * Math.pow(velocity, 1.25) + freq * p.cutPeakFreq, p.cutPeakMin, p.cutPeakMax);
+      const cutRest = clamp(p.cutRestBase + p.cutRestVel * Math.pow(velocity, 1.3) + freq * p.cutRestFreq, p.cutRestMin, p.cutRestMax);
+      filter.frequency.setValueAtTime(cutPeak, t0);
+      filter.frequency.setTargetAtTime(cutRest, attackEnd, p.cutTauBase + p.cutTauReg * (1 - reg));
+
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = clamp((midi - 60) / 42, -0.35, 0.35) * 0.85;
+
+      preMix.connect(env);
+      env.connect(filter);
+      filter.connect(panner);
+      panner.connect(this.input);
+
+      const waves = this._getWaves(midi);
+      const voice = {
+        midi, velocity, timbre: this.timbre, keyHeld: true, damping: false, ended: false,
+        env, filter, panner, preMix,
+        sources: [], nodes: [preMix, env, filter, panner],
+        startedAt: now, stopTime, ringTime: ring
+      };
+
+      // Two lightly detuned "unison strings" for a warm body with slow, gentle beating.
+      const spread = midi < 50 ? p.spreadLow : midi > 82 ? p.spreadHigh : p.spreadMid;
+      const bodyGains = [p.unison0, p.unison1];
+      for (let i = 0; i < 2; i++) {
+        const osc = ctx.createOscillator();
+        osc.setPeriodicWave(waves.body);
+        osc.frequency.value = freq;
+        osc.detune.value = (i === 0 ? -spread : spread) + (Math.random() - 0.5) * 0.2;
+        const og = ctx.createGain();
+        og.gain.value = bodyGains[i];
+        osc.connect(og);
+        og.connect(preMix);
+        osc.start(t0);
+        osc.stop(stopTime + 0.04);
+        voice.sources.push(osc);
+        voice.nodes.push(osc, og);
+      }
+
+      // Sheen layer: upper partials that crown the hammer strike and fade quickly,
+      // leaving a round, singing sustain behind.
+      const sheenOsc = ctx.createOscillator();
+      sheenOsc.setPeriodicWave(waves.sheen);
+      sheenOsc.frequency.value = freq;
+      sheenOsc.detune.value = p.sheenDetune;
+      const sheenGain = ctx.createGain();
+      const sheenPeak = p.sheenPeak * Math.pow(velocity, p.sheenVelPow);
+      const sheenDur = clamp(p.sheenDur - p.sheenDurFall * reg, p.sheenDurMin, p.sheenDur);
+      sheenGain.gain.setValueAtTime(0.0001, t0);
+      sheenGain.gain.exponentialRampToValueAtTime(Math.max(sheenPeak, 0.0002), attackEnd);
+      sheenGain.gain.exponentialRampToValueAtTime(0.0001, attackEnd + sheenDur);
+      sheenOsc.connect(sheenGain);
+      sheenGain.connect(preMix);
+      sheenOsc.start(t0);
+      sheenOsc.stop(stopTime + 0.04);
+      voice.sources.push(sheenOsc);
+      voice.nodes.push(sheenOsc, sheenGain);
+
+      // Soft felt-hammer "thunk": low, short and quiet, so it reads as touch rather than a click.
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = clamp(freq * p.thunkFreqF + p.thunkFreqBase, p.thunkFMin, p.thunkFMax);
+      bp.Q.value = 0.75;
+      const thunkLp = ctx.createBiquadFilter();
+      thunkLp.type = 'lowpass';
+      thunkLp.frequency.value = p.thunkLp;
+      thunkLp.Q.value = 0.4;
+      const click = ctx.createGain();
+      const clickPeak = p.thunkPeak * Math.pow(velocity, 1.3);
+      click.gain.setValueAtTime(0.0001, t0);
+      click.gain.exponentialRampToValueAtTime(Math.max(clickPeak, 0.0002), t0 + 0.003);
+      click.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.05);
+      noise.connect(bp);
+      bp.connect(thunkLp);
+      thunkLp.connect(click);
+      click.connect(preMix);
+      noise.start(t0, Math.random() * 0.25);
+      noise.stop(t0 + 0.075);
+      voice.nodes.push(noise, bp, thunkLp, click);
+
+      // Cleanup when the tail string finishes (this also fires after an early damp).
+      const tailOsc = voice.sources[1];
+      tailOsc.onended = () => this._cleanup(voice);
+
+      this.voices.set(midi, voice);
+      this.allVoices.add(voice);
+      return voice;
+    }
+
+    noteOff(voice) {
+      if (!voice) return;
+      voice.keyHeld = false;
+      if (this.voices.get(voice.midi) !== voice) return; // already superseded / damped
+      if (!this.sustain) this.damp(voice);
+    }
+
+    setSustain(on) {
+      on = !!on;
+      if (this.sustain === on) return;
+      this.sustain = on;
+      if (!on) {
+        for (const voice of Array.from(this.voices.values())) {
+          if (!voice.keyHeld) this.damp(voice);
+        }
+      }
+    }
+
+    damp(voice, releaseTime) {
+      if (!voice || voice.damping || voice.ended) return;
+      voice.damping = true;
+      voice.keyHeld = false;
+      const p = this.p;
+      const now = this.ctx.currentTime;
+      const reg = clamp((voice.midi - 36) / 48, 0, 1);
+      const fallbackRel = Math.max(0.06, p.relBase - p.relFall * reg);
+      const rel = releaseTime == null ? fallbackRel : releaseTime;
+      const param = voice.env.gain;
+      const cur = Math.max(param.value || 0, 0.0002);
+
+      // Hold the envelope wherever it currently is, canceling scheduled events.
+      if (typeof param.cancelAndHoldAtTime === 'function') {
+        try { param.cancelAndHoldAtTime(now); } catch (e) { param.cancelScheduledValues(now); }
+      } else {
+        param.cancelScheduledValues(now);
+      }
+      param.setValueAtTime(cur, now);
+      param.exponentialRampToValueAtTime(0.0002, now + rel);
+      param.setValueAtTime(0, now + rel + 0.012);
+
+      const stopAt = now + rel + 0.05;
+      for (const src of voice.sources) {
+        try { src.stop(stopAt); } catch (e) {}
+      }
+      voice.stopTime = Math.min(voice.stopTime, stopAt);
+      if (this.voices.get(voice.midi) === voice) this.voices.delete(voice.midi);
+    }
+
+    panic(release = 0.09) {
+      for (const voice of Array.from(this.allVoices)) {
+        if (!voice.damping) this.damp(voice, release);
+      }
+      this.voices.clear();
+      this.sustain = false;
+    }
+
+    _cleanup(voice) {
+      if (voice.ended) return;
+      voice.ended = true;
+      for (const node of voice.nodes) {
+        try { node.disconnect(); } catch (e) {}
+      }
+      this.allVoices.delete(voice);
+      if (this.voices.get(voice.midi) === voice) this.voices.delete(voice.midi);
+    }
+
+    setVolume(v) {
+      this.volume = clamp(v, 0, 100);
+      const target = Math.pow(this.volume / 100, 1.3);
+      const now = this.ctx.currentTime;
+      const param = this.master.gain;
+      param.cancelScheduledValues(now);
+      param.setTargetAtTime(target, now, 0.025);
+    }
+
+    getLevel() {
+      if (!this.analyser) return 0;
+      this.analyser.getFloatTimeDomainData(this._levelBuf);
+      let sum = 0;
+      const buf = this._levelBuf;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      return Math.sqrt(sum / buf.length);
+    }
+  }
+
+  /* ============================================================
+     Key map — 14 white keys, 10 black keys, exactly two octaves
+     ============================================================ */
+  const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  const GLOW = [
+    '255,170,86', '255,148,84', '255,116,134', '255,102,150',
+    '255,206,110', '104,214,178', '86,206,190', '104,182,255',
+    '126,154,255', '170,134,255', '206,128,255', '255,140,196'
+  ];
+
+  const WHITE_KEYS = [
+    { code: 'Tab', label: 'Tab' },
+    { code: 'KeyQ', label: 'Q' },
+    { code: 'KeyW', label: 'W' },
+    { code: 'KeyE', label: 'E' },
+    { code: 'KeyR', label: 'R' },
+    { code: 'KeyT', label: 'T' },
+    { code: 'KeyY', label: 'Y' },
+    { code: 'KeyU', label: 'U' },
+    { code: 'KeyI', label: 'I' },
+    { code: 'KeyO', label: 'O' },
+    { code: 'KeyP', label: 'P' },
+    { code: 'BracketLeft', label: '[' },
+    { code: 'BracketRight', label: ']' },
+    { code: 'Backslash', label: '\\' }
+  ];
+
+  // The 13 gaps between the 14 white keys map to the physical keys above them.
+  // A black key is placed in a gap only when that pair of white keys is a whole tone apart.
+  const GAP_KEYS = {
+    1: { code: 'Digit1', label: '1', keyName: '1' },
+    2: { code: 'Digit2', label: '2', keyName: '2' },
+    3: { code: 'Digit3', label: '3', keyName: '3' },
+    4: { code: 'Digit4', label: '4', keyName: '4' },
+    5: { code: 'Digit5', label: '5', keyName: '5' },
+    6: { code: 'Digit6', label: '6', keyName: '6' },
+    7: { code: 'Digit7', label: '7', keyName: '7' },
+    8: { code: 'Digit8', label: '8', keyName: '8' },
+    9: { code: 'Digit9', label: '9', keyName: '9' },
+    10: { code: 'Digit0', label: '0', keyName: '0' },
+    11: { code: 'Minus', label: '-', keyName: '减号' },
+    12: { code: 'Equal', label: '=', keyName: '等号' },
+    13: { code: 'Backspace', label: '⌫', keyName: 'Backspace' }
+  };
+
+  const WHITE_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
+  const WHITE_DEGREES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const WHITE_COUNT = WHITE_KEYS.length; // 14
+  const RAIL_OCT_START = 2;              // the minimap runs C2 ... B7
+  const RAIL_SPAN = 41;                  // 42 white-key ticks, indices 0..41
+  const DEFAULT_START = 14;              // C4
+  const MAX_START = 28;                  // C6 (window then spans C6 ... B7)
+  const KEY_VELOCITY = 0.74;
+
+  const midiName = (midi) => NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
+
+  // White-key index 0 = C2, 7 = C3, 14 = C4 ... 41 = B7.
+  function whiteMidiAt(wi) {
+    const oct = RAIL_OCT_START + Math.floor(wi / 7);
+    const deg = ((wi % 7) + 7) % 7;
+    return 12 * (oct + 1) + WHITE_SEMITONES[deg];
+  }
+  function whiteNameAt(wi) {
+    const oct = RAIL_OCT_START + Math.floor(wi / 7);
+    const deg = ((wi % 7) + 7) % 7;
+    return WHITE_DEGREES[deg] + oct;
+  }
+
+  // Info for the 14 consecutive white keys starting at `start`.
+  function windowInfo(start) {
+    const midis = [];
+    for (let j = 0; j < WHITE_COUNT; j++) midis.push(whiteMidiAt(start + j));
+    let blackCount = 0;
+    for (let g = 1; g < WHITE_COUNT; g++) {
+      if (midis[g] - midis[g - 1] === 2) blackCount++;
+    }
+    return {
+      start,
+      end: start + WHITE_COUNT - 1,
+      midis,
+      blackCount,
+      total: WHITE_COUNT + blackCount,
+      startName: whiteNameAt(start),
+      endName: whiteNameAt(start + WHITE_COUNT - 1)
+    };
+  }
+
+  function windowSubtitle(info) {
+    const first = info.midis[0];
+    const last = info.midis[info.midis.length - 1];
+    let where;
+    if (first === 60) where = '中央 C 起始';
+    else if (first < 60 && last >= 60) where = '包含中央 C';
+    else if (last < 60) where = '中央 C 以下';
+    else where = '中央 C 以上';
+    return `${where} · ${info.blackCount} 黑键 / ${info.total} 音`;
+  }
+
+  /* ============================================================
+     DOM
+     ============================================================ */
+  const $ = (sel) => document.querySelector(sel);
+  const el = {
+    keys: $('#keys'),
+    stage: $('#stage'),
+    console: $('#console'),
+    rangeValue: $('#rangeValue'),
+    rangeSub: $('#rangeSub'),
+    fbRange: $('#fbRange'),
+    selLeft: $('#selLeft'),
+    selRight: $('#selRight'),
+    selRail: $('#selRail'),
+    selTrack: $('#selTrack'),
+    railLabels: $('#railLabels'),
+    pedalText: $('#pedalText'),
+    pedalSub: $('#pedalSub'),
+    pedalDeck: $('#pedalDeck'),
+    sustainPedal: $('#sustainPedal'),
+    soundHint: $('#soundHint'),
+    demoBtn: $('#demoBtn'),
+    demoLabel: $('#demoLabel'),
+    volSlider: $('#volSlider'),
+    volumeBox: $('.volume'),
+    timbrePicker: $('#timbrePicker'),
+    timbreList: $('#timbreList'),
+    timbreTag: $('#timbreTag'),
+    metroToggle: $('#metroToggle'),
+    metroBeats: $('#metroBeats'),
+    metroBpm: $('#metroBpm'),
+    metroBpmText: $('#metroBpmText'),
+    metroDown: $('#metroDown'),
+    metroUp: $('#metroUp'),
+    metroTempo: $('#metroTempo'),
+    metroVolRange: $('#metroVolRange')
+  };
+
+  /* ============================================================
+     App state
+     ============================================================ */
+  let audioCtx = null;
+  let synth = null;
+  let audioUnlocked = false;
+
+  let selStart = DEFAULT_START;
+  let railTicks = [];
+  let railLabels = [];
+  let railDragId = null;
+  let keyElsByCode = new Map();
+  let midiByCode = new Map();
+  let elByMidi = new Map();
+
+  const heldCodes = new Map();     // KeyboardEvent.code -> trigger
+  const pointerTriggers = new Map(); // pointerId -> { el, trigger } | { el: null, trigger: null }
+  const sustainSources = new Set(); // 'space' | 'pedal:<id>' | 'demo'
+  const activeCounts = new Map();   // midi -> number of triggers holding it (visual state)
+
+  let demoRunning = false;
+  let demoTimers = [];
+  let demoHeld = new Map(); // midi -> trigger
+  let demoPrevStart = DEFAULT_START;
+  let demoToken = 0;
+
+  let smoothLevel = 0;
+  let volume = 82;
+  let timbre = DEFAULT_TIMBRE;
+  const timbreButtons = new Map();
+  let previewTimers = [];
+  let previewVoices = [];
+
+  // Metronome state
+  const METRO_MIN = 40;
+  const METRO_MAX = 208;
+  const METERS = 4;
+  let metroRunning = false;
+  let metroBpm = 88;
+  let metroVolume = 55;
+  let metroBeat = 0;
+  let metroNextTime = 0;
+  let metroTimer = null;
+  let metroFlashTimers = [];
+  let metroToken = 0;
+  let metroTapTimes = [];
+  let metroBus = null;
+  let metroNoise = null;
+  const metroDots = Array.from(el.metroBeats.querySelectorAll('i'));
+
+  /* ============================================================
+     Audio boot
+     ============================================================ */
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) {
+        el.soundHint.innerHTML = '<span class="pulse" aria-hidden="true"></span>当前浏览器不支持动画音效所需的音频功能';
+        return false;
+      }
+      try {
+        audioCtx = new AC({ latencyHint: 'interactive' });
+      } catch (e) {
+        try { audioCtx = new AC(); } catch (err) {
+          el.soundHint.innerHTML = '<span class="pulse" aria-hidden="true"></span>音频启动失败，请刷新页面后重试';
+          return false;
+        }
+      }
+      synth = new PianoSynth(audioCtx, { volume, timbre });
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    if (!audioUnlocked) {
+      audioUnlocked = true;
+      el.soundHint.classList.add('is-hidden');
+    }
+    return true;
+  }
+
+  /* ============================================================
+     Keyboard DOM
+     ============================================================ */
+  function buildKeyboard() {
+    const info = windowInfo(selStart);
+    keyElsByCode = new Map();
+    midiByCode = new Map();
+    elByMidi = new Map();
+
+    const frag = document.createDocumentFragment();
+
+    // 14 consecutive white keys always map to Tab, Q, W ... ] , \
+    WHITE_KEYS.forEach((def, idx) => {
+      const midi = info.midis[idx];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'key wkey';
+      btn.dataset.code = def.code;
+      btn.dataset.midi = String(midi);
+      btn.dataset.note = midiName(midi);
+      btn.setAttribute('aria-label', `${midiName(midi)}，白键，键盘 ${def.label} 键`);
+      btn.setAttribute('aria-pressed', 'false');
+      btn.tabIndex = -1;
+      btn.style.setProperty('--glow-rgb', GLOW[midi % 12]);
+      btn.innerHTML = `<span class="key-labels"><span class="pitch">${midiName(midi)}</span><span class="kbd">${def.label}</span></span>`;
+      frag.appendChild(btn);
+      keyElsByCode.set(def.code, btn);
+      midiByCode.set(def.code, midi);
+      elByMidi.set(midi, btn);
+    });
+
+    // Black keys exist strictly between two adjacent white keys (a whole tone apart).
+    for (let gap = 1; gap < WHITE_COUNT; gap++) {
+      const left = info.midis[gap - 1];
+      const right = info.midis[gap];
+      if (right - left !== 2) continue;
+      const midi = left + 1;
+      const def = GAP_KEYS[gap];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'key bkey';
+      btn.dataset.code = def.code;
+      btn.dataset.gap = String(gap);
+      btn.dataset.midi = String(midi);
+      btn.dataset.note = midiName(midi);
+      btn.setAttribute('aria-label', `${midiName(midi)}，黑键，键盘 ${def.keyName} 键`);
+      btn.setAttribute('aria-pressed', 'false');
+      btn.tabIndex = -1;
+      btn.style.setProperty('--gap', String(gap));
+      btn.style.setProperty('--glow-rgb', GLOW[midi % 12]);
+      btn.innerHTML = `<span class="key-labels"><span class="pitch">${midiName(midi)}</span><span class="kbd">${def.label}</span></span>`;
+      frag.appendChild(btn);
+      keyElsByCode.set(def.code, btn);
+      midiByCode.set(def.code, midi);
+      elByMidi.set(midi, btn);
+    }
+
+    el.keys.replaceChildren(frag);
+    activeCounts.clear();
+    return info;
+  }
+
+  function buildRail() {
+    railTicks = [];
+    railLabels = [];
+
+    for (let i = 0; i <= RAIL_SPAN; i++) {
+      const tick = document.createElement('span');
+      tick.className = 'rail-tick' + (i % 7 === 0 ? ' is-c' : '');
+      tick.style.left = `${(i / RAIL_SPAN) * 100}%`;
+      el.selTrack.appendChild(tick);
+      railTicks.push(tick);
+    }
+
+    for (let oct = RAIL_OCT_START; oct <= RAIL_OCT_START + 5; oct++) {
+      const wi = (oct - RAIL_OCT_START) * 7;
+      const label = document.createElement('span');
+      label.className = 'rail-label';
+      label.textContent = String(oct);
+      label.style.left = `${(wi / RAIL_SPAN) * 100}%`;
+      el.railLabels.appendChild(label);
+      railLabels.push(label);
+    }
+  }
+
+  /* ============================================================
+     Sustain + range UI
+     ============================================================ */
+  function updateSustainUI() {
+    const on = sustainSources.size > 0;
+    el.sustainPedal.classList.toggle('is-active', on);
+    el.sustainPedal.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.console.classList.toggle('is-sustaining', on);
+    el.pedalDeck.classList.toggle('is-sustaining', on);
+    el.pedalText.textContent = on ? '延音中' : '松开';
+    el.pedalSub.textContent = on ? '延音中 · 松开后自然收声' : '按住不放，让琴音延续';
+  }
+
+  function setSustainSource(source, on) {
+    if (on) sustainSources.add(source);
+    else sustainSources.delete(source);
+    const active = sustainSources.size > 0;
+    if (synth) synth.setSustain(active);
+    updateSustainUI();
+  }
+
+  function setRangeUI() {
+    const info = windowInfo(selStart);
+
+    el.rangeValue.innerHTML = `${info.startName} <i>—</i> ${info.endName}`;
+    el.rangeSub.textContent = windowSubtitle(info);
+    el.fbRange.textContent = `${info.startName} — ${info.endName}`;
+
+    el.selLeft.disabled = selStart <= 0;
+    el.selRight.disabled = selStart >= MAX_START;
+
+    el.selRail.style.setProperty('--s', String(selStart));
+    el.selRail.setAttribute('aria-valuenow', String(selStart));
+    el.selRail.setAttribute('aria-valuetext', `起点 ${info.startName}，${info.startName} 到 ${info.endName}`);
+
+    for (let i = 0; i < railTicks.length; i++) {
+      railTicks[i].classList.toggle('in-window', i >= info.start && i <= info.end);
+    }
+    for (let j = 0; j < railLabels.length; j++) {
+      const wi = j * 7; // C2, C3, C4, C5, C6, C7
+      railLabels[j].classList.toggle('in-window', wi >= info.start && wi <= info.end);
+      railLabels[j].classList.toggle('is-start', wi === info.start);
+    }
+  }
+
+  function slideRange(dir) {
+    if (!dir || !el.rangeValue.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.rangeValue.animate(
+      [
+        { opacity: 0, transform: `translateX(${dir * 14}px)` },
+        { opacity: 1, transform: 'translateX(0)' }
+      ],
+      { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+    );
+  }
+
+  /* ============================================================
+     Triggers (one per press source)
+     ============================================================ */
+  function pressNote(midi, velocity, targetEl) {
+    if (!synth) return null;
+    clearTimbrePreview(true);
+    const voice = synth.noteOn(midi, velocity);
+    if (!voice) return null;
+
+    const trigger = { midi, voice, released: false };
+    activeCounts.set(midi, (activeCounts.get(midi) || 0) + 1);
+
+    const node = targetEl || elByMidi.get(midi);
+    if (node) {
+      node.classList.add('is-active');
+      node.setAttribute('aria-pressed', 'true');
+    }
+    return trigger;
+  }
+
+  function releaseTrigger(trigger) {
+    if (!trigger || trigger.released) return;
+    trigger.released = true;
+
+    const left = (activeCounts.get(trigger.midi) || 1) - 1;
+    if (left <= 0) {
+      activeCounts.delete(trigger.midi);
+      const node = elByMidi.get(trigger.midi);
+      if (node) {
+        node.classList.remove('is-active');
+        node.setAttribute('aria-pressed', 'false');
+      }
+    } else {
+      activeCounts.set(trigger.midi, left);
+    }
+    if (synth) synth.noteOff(trigger.voice);
+  }
+
+  function resetAllInputs() {
+    heldCodes.clear();
+    pointerTriggers.clear();
+    demoHeld.clear();
+    sustainSources.clear();
+    activeCounts.clear();
+    previewTimers.forEach((id) => clearTimeout(id));
+    previewTimers = [];
+    previewVoices = [];
+    if (synth) {
+      synth.panic(0.09);
+    }
+    keyElsByCode.forEach((node) => {
+      node.classList.remove('is-active');
+      node.setAttribute('aria-pressed', 'false');
+    });
+    updateSustainUI();
+  }
+
+  function applyStart(next, options = {}) {
+    const target = clamp(next, 0, MAX_START);
+    if (target === selStart && !options.force) return false;
+    selStart = target;
+    resetAllInputs();
+    buildKeyboard();
+    setRangeUI();
+    if (options.animateDir) slideRange(options.animateDir);
+    return true;
+  }
+
+  function goToStart(next, options = {}) {
+    if (demoRunning) stopDemo();
+    const target = clamp(next, 0, MAX_START);
+    if (target === selStart) return false;
+    return applyStart(target, { animateDir: options.animateDir || 0 });
+  }
+
+  /* ============================================================
+     Keyboard input
+     ============================================================ */
+  function isEditableTarget(target) {
+    if (!(target instanceof Element)) return false;
+    return !!target.closest('input, textarea, select, [contenteditable="true"]');
+  }
+
+  function onKeyDown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const code = e.code;
+    // Never let Backspace navigate away, even in windows where its gap has no black key.
+    if (code === 'Backspace') e.preventDefault();
+
+    if (code === 'Space') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (demoRunning) stopDemo();
+      ensureAudio();
+      setSustainSource('space', true);
+      return;
+    }
+
+    if (code === 'ArrowLeft' || code === 'ArrowRight') {
+      // Let arrow keys adjust the volume slider when it is focused.
+      if (e.target instanceof HTMLInputElement) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (demoRunning) stopDemo();
+      const dir = code === 'ArrowLeft' ? -1 : 1;
+      goToStart(selStart + dir, { animateDir: dir });
+      return;
+    }
+
+    const midi = midiByCode.get(code);
+    if (midi == null) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (heldCodes.has(code)) return;
+
+    if (demoRunning) stopDemo();
+    if (!ensureAudio()) return;
+
+    // After stopping the demo the octave may have been restored; map the code again.
+    const nowMidi = midiByCode.get(code);
+    if (nowMidi == null) return;
+
+    const trigger = pressNote(nowMidi, KEY_VELOCITY, keyElsByCode.get(code));
+    if (trigger) heldCodes.set(code, trigger);
+  }
+
+  function onKeyUp(e) {
+    const code = e.code;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (code === 'Space') {
+      e.preventDefault();
+      setSustainSource('space', false);
+      return;
+    }
+
+    if (code === 'ArrowLeft' || code === 'ArrowRight') {
+      if (e.target instanceof HTMLInputElement) return;
+      e.preventDefault();
+      return;
+    }
+
+    if (!midiByCode.has(code)) return;
+    e.preventDefault();
+    const trigger = heldCodes.get(code);
+    if (trigger) {
+      heldCodes.delete(code);
+      releaseTrigger(trigger);
+    }
+  }
+
+  window.addEventListener('keydown', onKeyDown, { passive: false });
+  window.addEventListener('keyup', onKeyUp, { passive: false });
+
+  /* ============================================================
+     Pointer input — click, chords, multi-touch & glissando
+     ============================================================ */
+  function pointerVelocity(keyEl, clientY) {
+    const rect = keyEl.getBoundingClientRect();
+    if (!rect.height) return 0.8;
+    const ratio = clamp((clientY - rect.top) / rect.height, 0, 1);
+    return clamp(0.58 + 0.38 * Math.pow(ratio, 1.1), 0.58, 0.96);
+  }
+
+  function keyFromPoint(x, y) {
+    const node = document.elementFromPoint(x, y);
+    if (!node) return null;
+    const key = node.closest ? node.closest('.key') : null;
+    return key && el.keys.contains(key) ? key : null;
+  }
+
+  function startPointer(keyEl, pointerId, clientY) {
+    const midi = Number(keyEl.dataset.midi);
+    const trigger = pressNote(midi, pointerVelocity(keyEl, clientY), keyEl);
+    pointerTriggers.set(pointerId, { el: keyEl, trigger });
+  }
+
+  function movePointer(pointerId, x, y) {
+    if (!pointerTriggers.has(pointerId)) return;
+    const state = pointerTriggers.get(pointerId);
+    const keyEl = keyFromPoint(x, y);
+    if (keyEl === state.el) return;
+    if (state.trigger) releaseTrigger(state.trigger);
+    if (keyEl) {
+      const midi = Number(keyEl.dataset.midi);
+      const trigger = pressNote(midi, pointerVelocity(keyEl, y), keyEl);
+      pointerTriggers.set(pointerId, { el: keyEl, trigger });
+    } else {
+      pointerTriggers.set(pointerId, { el: null, trigger: null });
+    }
+  }
+
+  function endPointer(pointerId) {
+    const state = pointerTriggers.get(pointerId);
+    if (!state) return;
+    pointerTriggers.delete(pointerId);
+    if (state.trigger) releaseTrigger(state.trigger);
+  }
+
+  el.keys.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    let keyEl = e.target instanceof Element ? e.target.closest('.key') : null;
+    if (!keyEl || !el.keys.contains(keyEl)) return;
+    e.preventDefault();
+
+    if (demoRunning) {
+      stopDemo();
+      // Stopping the demo can restore the previous selection and rebuild the keys,
+      // so resolve the key element under the pointer again.
+      const freshKey = keyFromPoint(e.clientX, e.clientY);
+      if (!freshKey) return;
+      keyEl = freshKey;
+    }
+    if (!ensureAudio()) return;
+
+    // Drop a stale entry for this pointer, if any.
+    if (pointerTriggers.has(e.pointerId)) endPointer(e.pointerId);
+    startPointer(keyEl, e.pointerId, e.clientY);
+    try { el.keys.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  el.keys.addEventListener('pointermove', (e) => {
+    if (!pointerTriggers.has(e.pointerId)) return;
+    e.preventDefault();
+    movePointer(e.pointerId, e.clientX, e.clientY);
+  });
+
+  const finishPointer = (e) => {
+    if (!pointerTriggers.has(e.pointerId)) return;
+    endPointer(e.pointerId);
+  };
+  el.keys.addEventListener('pointerup', finishPointer);
+  el.keys.addEventListener('pointercancel', finishPointer);
+  el.keys.addEventListener('lostpointercapture', finishPointer);
+
+  el.keys.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  /* ---------- On-screen sustain pedal ---------- */
+  el.sustainPedal.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    if (demoRunning) stopDemo();
+    ensureAudio();
+    const source = `pedal:${e.pointerId}`;
+    try { el.sustainPedal.setPointerCapture(e.pointerId); } catch (err) {}
+    setSustainSource(source, true);
+  });
+  const releasePedalPointer = (e) => {
+    const source = `pedal:${e.pointerId}`;
+    if (sustainSources.has(source)) setSustainSource(source, false);
+  };
+  el.sustainPedal.addEventListener('pointerup', releasePedalPointer);
+  el.sustainPedal.addEventListener('pointercancel', releasePedalPointer);
+  el.sustainPedal.addEventListener('lostpointercapture', releasePedalPointer);
+  el.sustainPedal.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  /* ============================================================
+     Range panning controls — one white key per step
+     ============================================================ */
+  function nudgeStart(delta) {
+    if (demoRunning) stopDemo();
+    goToStart(selStart + delta, { animateDir: delta });
+  }
+
+  el.selLeft.addEventListener('click', () => nudgeStart(-1));
+  el.selRight.addEventListener('click', () => nudgeStart(1));
+
+  function railTargetFromEvent(e) {
+    const rect = el.selTrack.getBoundingClientRect();
+    if (!rect.width) return selStart;
+    const ratio = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+    return clamp(Math.round(ratio * RAIL_SPAN), 0, MAX_START);
+  }
+
+  el.selRail.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    if (demoRunning) stopDemo();
+    railDragId = e.pointerId;
+    el.selRail.classList.add('is-dragging');
+    try { el.selRail.setPointerCapture(e.pointerId); } catch (err) {}
+    const next = railTargetFromEvent(e);
+    if (next !== selStart) applyStart(next, {});
+  });
+  el.selRail.addEventListener('pointermove', (e) => {
+    if (railDragId !== e.pointerId) return;
+    e.preventDefault();
+    const next = railTargetFromEvent(e);
+    if (next !== selStart) applyStart(next, {});
+  });
+  const endRailDrag = (e) => {
+    if (railDragId !== e.pointerId) return;
+    railDragId = null;
+    el.selRail.classList.remove('is-dragging');
+  };
+  el.selRail.addEventListener('pointerup', endRailDrag);
+  el.selRail.addEventListener('pointercancel', endRailDrag);
+  el.selRail.addEventListener('lostpointercapture', endRailDrag);
+  el.selRail.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  /* ============================================================
+     Volume
+     ============================================================ */
+  function applyVolume(v, persist = true) {
+    volume = clamp(Math.round(v), 0, 100);
+    el.volSlider.value = String(volume);
+    el.volSlider.style.setProperty('--fill', `${volume}%`);
+    if (synth) synth.setVolume(volume);
+    if (persist) {
+      try { localStorage.setItem('lumen-piano-volume', String(volume)); } catch (e) {}
+    }
+  }
+
+  el.volSlider.addEventListener('input', () => applyVolume(Number(el.volSlider.value)));
+
+  /* ============================================================
+     Timbre picker — five acoustic piano voices
+     ============================================================ */
+  function renderTimbres() {
+    const frag = document.createDocumentFragment();
+    TIMBRE_ORDER.forEach((id) => {
+      const meta = TIMBRES[id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'timbre';
+      btn.dataset.timbre = id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', 'false');
+      btn.setAttribute('aria-label', `${meta.tag}：${meta.desc}`);
+      btn.tabIndex = -1;
+      btn.title = `${meta.tag} — ${meta.desc}`;
+      btn.innerHTML = `<span class="t-name">${meta.name}</span><span class="t-en">${meta.en}</span>`;
+      frag.appendChild(btn);
+      timbreButtons.set(id, btn);
+    });
+    el.timbreList.appendChild(frag);
+  }
+
+  function clearTimbrePreview(fast = false) {
+    previewTimers.forEach((id) => clearTimeout(id));
+    previewTimers = [];
+    const voices = previewVoices;
+    previewVoices = [];
+    if (synth) {
+      voices.forEach((voice) => {
+        if (!voice.damping && !voice.ended) synth.damp(voice, fast ? 0.09 : 0.35);
+      });
+    }
+  }
+
+  // A short rising arpeggio drawn from the current range, played straight through the synth
+  // so every voice change can be heard at once.
+  function playTimbrePreview() {
+    clearTimbrePreview(true);
+    if (!ensureAudio() || !synth) return;
+    const info = windowInfo(selStart);
+    const picks = [info.midis[0], info.midis[2], info.midis[4], info.midis[7]];
+    picks.forEach((midi, i) => {
+      previewTimers.push(setTimeout(() => {
+        if (!synth) return;
+        const voice = synth.noteOn(midi, 0.56);
+        if (!voice) return;
+        previewVoices.push(voice);
+        previewTimers.push(setTimeout(() => {
+          if (synth && !voice.damping && !voice.ended) synth.damp(voice, 0.45);
+        }, 860));
+      }, 30 + i * 58));
+    });
+  }
+
+  function applyTimbre(name, options = {}) {
+    const persist = options.persist !== false;
+    const preview = !!options.preview;
+    const replay = !!options.replay;
+    const next = TIMBRES[name] ? name : DEFAULT_TIMBRE;
+    const changed = next !== timbre;
+    if (demoRunning) stopDemo();
+    clearTimbrePreview(true);
+    timbre = next;
+    if (synth) {
+      if (synth.setTimbre(next)) synth.panic(0.07);
+      else if (preview && (changed || replay)) synth.panic(0.06);
+    }
+    timbreButtons.forEach((btn, id) => {
+      const on = id === next;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      btn.tabIndex = on ? 0 : -1;
+    });
+    const meta = TIMBRES[next];
+    el.timbreTag.textContent = meta.tag;
+    el.timbrePicker.setAttribute('aria-label', `钢琴音色，当前 ${meta.tag}`);
+    if (persist) {
+      try { localStorage.setItem('lumen-piano-timbre', next); } catch (e) {}
+    }
+    if (preview && (changed || replay)) playTimbrePreview();
+  }
+
+  el.timbreList.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('.timbre') : null;
+    if (!btn) return;
+    applyTimbre(btn.dataset.timbre, { preview: true, replay: true });
+  });
+
+  // Arrow keys move through the voices while focus sits in the picker, and must not pan the range.
+  el.timbreList.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    const idx = TIMBRE_ORDER.indexOf(timbre);
+    let nextIdx = idx;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + TIMBRE_ORDER.length) % TIMBRE_ORDER.length;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % TIMBRE_ORDER.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else nextIdx = TIMBRE_ORDER.length - 1;
+    e.preventDefault();
+    e.stopPropagation();
+    const nextId = TIMBRE_ORDER[nextIdx];
+    applyTimbre(nextId, { preview: true });
+    const btn = timbreButtons.get(nextId);
+    if (btn) btn.focus();
+  });
+
+  /* ============================================================
+     Metronome — a wooden tick / tock with look-ahead scheduling
+     and its own independent volume bus.
+     ============================================================ */
+  function metroGainValue() {
+    return Math.pow(clamp(metroVolume, 0, 100) / 100, 1.6);
+  }
+
+  function ensureMetroBus() {
+    if (!audioCtx) return null;
+    if (!metroBus) {
+      metroBus = audioCtx.createGain();
+      metroBus.gain.value = metroGainValue();
+      metroBus.connect(audioCtx.destination);
+      const len = Math.floor(audioCtx.sampleRate * 0.2);
+      metroNoise = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = metroNoise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return metroBus;
+  }
+
+  function scheduleMetroTick(time, accent) {
+    const ctx = audioCtx;
+    const bus = metroBus;
+    if (!bus) return;
+    const base = accent ? 1560 : 1040;
+    const peak = accent ? 0.5 : 0.34;
+
+    // Woody body: a quick downward "tok" plus a slightly inharmonic ping.
+    const body = ctx.createOscillator();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(base * 1.05, time);
+    body.frequency.exponentialRampToValueAtTime(base * 0.93, time + 0.035);
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.0001, time);
+    bodyGain.gain.exponentialRampToValueAtTime(peak, time + 0.0015);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, time + (accent ? 0.075 : 0.06));
+    body.connect(bodyGain);
+    bodyGain.connect(bus);
+    body.start(time);
+    body.stop(time + 0.1);
+
+    const ping = ctx.createOscillator();
+    ping.type = 'triangle';
+    ping.frequency.setValueAtTime(base * 2.62, time);
+    const pingGain = ctx.createGain();
+    pingGain.gain.setValueAtTime(0.0001, time);
+    pingGain.gain.exponentialRampToValueAtTime(peak * 0.22, time + 0.001);
+    pingGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.028);
+    ping.connect(pingGain);
+    pingGain.connect(bus);
+    ping.start(time);
+    ping.stop(time + 0.05);
+
+    // Tiny knock so the click has edge without turning electronic.
+    const knock = ctx.createBufferSource();
+    knock.buffer = metroNoise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = accent ? 2800 : 2100;
+    bp.Q.value = 1.1;
+    const knockGain = ctx.createGain();
+    knockGain.gain.setValueAtTime(0.0001, time);
+    knockGain.gain.exponentialRampToValueAtTime(peak * 0.24, time + 0.001);
+    knockGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.016);
+    knock.connect(bp);
+    bp.connect(knockGain);
+    knockGain.connect(bus);
+    knock.start(time, Math.random() * 0.1);
+    knock.stop(time + 0.04);
+  }
+
+  function flashMetroBeat(index, time) {
+    const delay = Math.max(0, (time - audioCtx.currentTime) * 1000);
+    const token = metroToken;
+    metroFlashTimers.push(setTimeout(() => {
+      if (!metroRunning || token !== metroToken) return;
+      metroDots.forEach((dot, i) => {
+        dot.classList.toggle('on', i === index);
+        dot.classList.toggle('accent', i === index && index === 0);
+      });
+      metroFlashTimers.push(setTimeout(() => {
+        if (!metroRunning || token !== metroToken) return;
+        metroDots.forEach((dot) => dot.classList.remove('on', 'accent'));
+      }, 115));
+    }, delay));
+  }
+
+  function metroTick() {
+    if (!metroRunning || !audioCtx) return;
+    const horizon = audioCtx.currentTime + 0.14;
+    while (metroNextTime < horizon) {
+      const when = Math.max(metroNextTime, audioCtx.currentTime + 0.015);
+      const accent = metroBeat === 0;
+      scheduleMetroTick(when, accent);
+      flashMetroBeat(metroBeat, when);
+      metroNextTime += 60 / metroBpm;
+      metroBeat = (metroBeat + 1) % METERS;
+    }
+  }
+
+  function startMetronome() {
+    if (metroRunning) return;
+    if (!ensureAudio()) return;
+    if (!ensureMetroBus()) return;
+    metroBus.gain.setTargetAtTime(metroGainValue(), audioCtx.currentTime, 0.02);
+    metroRunning = true;
+    metroToken++;
+    metroBeat = 0;
+    metroNextTime = audioCtx.currentTime + 0.07;
+    el.metroToggle.classList.add('is-on');
+    el.metroToggle.setAttribute('aria-pressed', 'true');
+    metroTick();
+    metroTimer = setInterval(metroTick, 25);
+  }
+
+  function stopMetronome() {
+    if (!metroRunning) return;
+    metroRunning = false;
+    metroToken++;
+    clearInterval(metroTimer);
+    metroTimer = null;
+    metroFlashTimers.forEach((id) => clearTimeout(id));
+    metroFlashTimers = [];
+    metroBeat = 0;
+    el.metroToggle.classList.remove('is-on');
+    el.metroToggle.setAttribute('aria-pressed', 'false');
+    metroDots.forEach((dot) => dot.classList.remove('on', 'accent'));
+  }
+
+  function setMetroBpm(v, options = {}) {
+    const n = Number(v);
+    metroBpm = clamp(Math.round(Number.isFinite(n) ? n : metroBpm), METRO_MIN, METRO_MAX);
+    const fill = ((metroBpm - METRO_MIN) / (METRO_MAX - METRO_MIN)) * 100;
+    el.metroTempo.value = String(metroBpm);
+    el.metroTempo.style.setProperty('--fill', `${fill.toFixed(1)}%`);
+    el.metroTempo.setAttribute('aria-valuetext', `${metroBpm} BPM`);
+    el.metroBpmText.textContent = String(metroBpm);
+    el.metroBpm.setAttribute('aria-label', `当前速度 ${metroBpm} BPM，连续轻点可定速`);
+    el.metroDown.disabled = metroBpm <= METRO_MIN;
+    el.metroUp.disabled = metroBpm >= METRO_MAX;
+    if (options.persist !== false) {
+      try { localStorage.setItem('lumen-metro-bpm', String(metroBpm)); } catch (e) {}
+    }
+  }
+
+  function setMetroVolume(v, persist = true) {
+    const n = Number(v);
+    metroVolume = clamp(Math.round(Number.isFinite(n) ? n : metroVolume), 0, 100);
+    el.metroVolRange.value = String(metroVolume);
+    el.metroVolRange.style.setProperty('--fill', `${metroVolume}%`);
+    el.metroVolRange.setAttribute('aria-valuetext', `${metroVolume}%`);
+    if (metroBus && audioCtx) metroBus.gain.setTargetAtTime(metroGainValue(), audioCtx.currentTime, 0.025);
+    if (persist) {
+      try { localStorage.setItem('lumen-metro-vol', String(metroVolume)); } catch (e) {}
+    }
+  }
+
+  el.metroToggle.addEventListener('click', () => {
+    if (metroRunning) stopMetronome();
+    else startMetronome();
+  });
+  el.metroDown.addEventListener('click', () => setMetroBpm(metroBpm - 1));
+  el.metroUp.addEventListener('click', () => setMetroBpm(metroBpm + 1));
+  el.metroTempo.addEventListener('input', () => setMetroBpm(el.metroTempo.value));
+  el.metroVolRange.addEventListener('input', () => setMetroVolume(el.metroVolRange.value));
+
+  // Tap tempo on the BPM read-out: steady taps settle on the average pulse.
+  el.metroBpm.addEventListener('click', () => {
+    const now = performance.now();
+    if (metroTapTimes.length && now - metroTapTimes[metroTapTimes.length - 1] > 2000) metroTapTimes = [];
+    metroTapTimes.push(now);
+    if (metroTapTimes.length > 6) metroTapTimes.shift();
+    if (metroTapTimes.length >= 2) {
+      let sum = 0;
+      for (let i = 1; i < metroTapTimes.length; i++) sum += metroTapTimes[i] - metroTapTimes[i - 1];
+      const avg = sum / (metroTapTimes.length - 1);
+      if (avg > 100) setMetroBpm(60000 / avg);
+    }
+    el.metroBpm.classList.remove('is-tap');
+    void el.metroBpm.offsetWidth;
+    el.metroBpm.classList.add('is-tap');
+  });
+
+  /* ============================================================
+     Demo performance (original arpeggio, 24 notes)
+     ============================================================ */
+  function buildDemoEvents() {
+    const sections = [
+      { notes: [60, 64, 67, 71, 76, 79, 83, 79, 76], step: 0.21 },
+      { notes: [65, 69, 72, 76, 79, 76, 72, 69], step: 0.21 },
+      { notes: [67, 71, 74, 79, 83, 79, 74, 71], step: 0.21 },
+      { notes: [60, 64, 67, 72, 76, 79, 83, 79, 76, 72, 67, 64], step: 0.195 }
+    ];
+    const events = [];
+    let t = 0.4;
+    sections.forEach((section) => {
+      events.push({ t: Math.max(0, t - 0.1), type: 'pedal', on: false });
+      events.push({ t: Math.max(0, t - 0.02), type: 'pedal', on: true });
+      section.notes.forEach((midi, i) => {
+        const accent = i === 0 ? 0.88 : 0.77 + (i % 3) * 0.035;
+        events.push({ t: t + i * section.step, type: 'on', midi, vel: accent });
+        events.push({ t: t + i * section.step + 0.19, type: 'off', midi });
+      });
+      t += section.notes.length * section.step + 0.62;
+    });
+    events.push({ t: t - 0.06, type: 'pedal', on: false });
+    events.push({ t: t + 0.18, type: 'end' });
+    return events;
+  }
+
+  function demoKeyDown(midi, vel) {
+    const trigger = pressNote(midi, vel, null);
+    if (trigger) demoHeld.set(midi, trigger);
+  }
+  function demoKeyUp(midi) {
+    const trigger = demoHeld.get(midi);
+    if (!trigger) return;
+    demoHeld.delete(midi);
+    releaseTrigger(trigger);
+  }
+
+  function startDemo() {
+    ensureAudio();
+    if (!audioCtx) return;
+
+    // Clean slate, then line the keyboard up on the default C4–B5 window.
+    demoPrevStart = selStart;
+    if (selStart !== DEFAULT_START) {
+      applyStart(DEFAULT_START, { force: true });
+    } else {
+      resetAllInputs();
+    }
+
+    demoRunning = true;
+    const token = ++demoToken;
+    el.demoBtn.classList.add('is-playing');
+    el.demoBtn.setAttribute('aria-pressed', 'true');
+    el.demoLabel.textContent = '停止试听';
+
+    const events = buildDemoEvents();
+    demoTimers = events.map((ev) => setTimeout(() => {
+      if (!demoRunning || token !== demoToken) return;
+      if (ev.type === 'pedal') {
+        setSustainSource('demo', ev.on);
+      } else if (ev.type === 'on') {
+        demoKeyDown(ev.midi, ev.vel);
+      } else if (ev.type === 'off') {
+        demoKeyUp(ev.midi);
+      } else if (ev.type === 'end') {
+        finishDemo();
+      }
+    }, Math.max(0, ev.t * 1000)));
+  }
+
+  function clearDemoTimers() {
+    demoTimers.forEach((id) => clearTimeout(id));
+    demoTimers = [];
+  }
+
+  function finishDemo() {
+    demoRunning = false;
+    demoToken++;
+    clearDemoTimers();
+    demoHeld.clear();
+    sustainSources.delete('demo');
+    if (synth) {
+      synth.setSustain(sustainSources.size > 0);
+      synth.panic(0.09);
+    }
+    updateSustainUI();
+
+    el.demoBtn.classList.remove('is-playing');
+    el.demoBtn.setAttribute('aria-pressed', 'false');
+    el.demoLabel.textContent = '试听音色';
+
+    // Only key-held demo notes remain; release them so nothing hangs.
+    activeCounts.clear();
+    keyElsByCode.forEach((node) => {
+      node.classList.remove('is-active');
+      node.setAttribute('aria-pressed', 'false');
+    });
+
+    if (selStart !== demoPrevStart) {
+      applyStart(demoPrevStart, { force: true });
+    }
+  }
+
+  function stopDemo() {
+    if (!demoRunning) return;
+    finishDemo();
+  }
+
+  el.demoBtn.addEventListener('click', () => {
+    if (demoRunning) {
+      stopDemo();
+    } else {
+      startDemo();
+    }
+  });
+
+  /* ============================================================
+     Global safety nets
+     ============================================================ */
+  function emergencyStop() {
+    if (demoRunning) stopDemo();
+    stopMetronome();
+    clearTimbrePreview(true);
+    resetAllInputs();
+  }
+  window.addEventListener('blur', emergencyStop);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) emergencyStop();
+  });
+
+  /* ============================================================
+     Ambient light reacts to the music
+     ============================================================ */
+  function frame() {
+    if (synth && audioCtx && audioCtx.state === 'running') {
+      const level = Math.min(1, synth.getLevel() * 5.2);
+      smoothLevel += (level - smoothLevel) * 0.16;
+      el.stage.style.setProperty('--level', smoothLevel.toFixed(3));
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ============================================================
+     Init
+     ============================================================ */
+  function init() {
+    // Restore saved volume when available.
+    try {
+      const saved = localStorage.getItem('lumen-piano-volume');
+      if (saved != null && saved !== '' && !Number.isNaN(Number(saved))) {
+        volume = clamp(Number(saved), 0, 100);
+      }
+    } catch (e) {}
+    // Restore the last chosen timbre when available.
+    try {
+      const savedTimbre = localStorage.getItem('lumen-piano-timbre');
+      if (savedTimbre && TIMBRES[savedTimbre]) timbre = savedTimbre;
+    } catch (e) {}
+    // Restore metronome settings when available.
+    try {
+      const savedBpm = localStorage.getItem('lumen-metro-bpm');
+      if (savedBpm != null && savedBpm !== '' && Number.isFinite(Number(savedBpm))) {
+        metroBpm = clamp(Math.round(Number(savedBpm)), METRO_MIN, METRO_MAX);
+      }
+      const savedMetroVol = localStorage.getItem('lumen-metro-vol');
+      if (savedMetroVol != null && savedMetroVol !== '' && Number.isFinite(Number(savedMetroVol))) {
+        metroVolume = clamp(Math.round(Number(savedMetroVol)), 0, 100);
+      }
+    } catch (e) {}
+
+    renderTimbres();
+    applyTimbre(timbre, { persist: false });
+    setMetroBpm(metroBpm, { persist: false });
+    setMetroVolume(metroVolume, false);
+    applyVolume(volume, false);
+    buildRail();
+    buildKeyboard();
+    setRangeUI();
+    updateSustainUI();
+    requestAnimationFrame(frame);
+
+    // Test / debugging hook, only exposed when ?test=1 is in the URL.
+    if (new URLSearchParams(location.search).has('test')) {
+      window.__lumen = {
+        PianoSynth,
+        get synth() { return synth; },
+        get audioCtx() { return audioCtx; },
+        get selStart() { return selStart; },
+        get heldCodes() { return heldCodes; },
+        get pointerTriggers() { return pointerTriggers; },
+        get sustainSources() { return sustainSources; },
+        get activeCounts() { return activeCounts; },
+        get demoRunning() { return demoRunning; },
+        get demoHeld() { return demoHeld; },
+        get timbre() { return timbre; },
+        get metronome() {
+          return {
+            running: metroRunning, bpm: metroBpm, volume: metroVolume, beat: metroBeat,
+            busGain: metroBus ? metroBus.gain.value : null
+          };
+        },
+        TIMBRES,
+        TIMBRE_ORDER,
+        applyTimbre,
+        startMetronome,
+        stopMetronome,
+        setMetroBpm,
+        setMetroVolume,
+        windowInfo,
+        whiteNameAt,
+        whiteMidiAt,
+        ensureAudio,
+        applyStart,
+        goToStart,
+        setSustainSource,
+        pressNote,
+        releaseTrigger,
+        stopDemo
+      };
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

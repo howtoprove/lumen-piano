@@ -1,0 +1,9 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local dev / test tooling
+.devtools/
+.workbuddy/
+node_modules/
